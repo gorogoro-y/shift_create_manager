@@ -350,9 +350,12 @@ function renderMatrixMode2() {
             dayBadgeStyle = "bg-sky-200 text-sky-900 font-extrabold";
         }
 
-        const eventVal = state.dailyEvents?.[d.dateStr] || '';
-        const eventDisplayHTML = eventVal
-            ? `<div class="w-full px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 truncate shadow-2xs text-center leading-tight select-none" title="特別イベント: ${eventVal}">${eventVal}</div>`
+        const [ev1, ev2] = getDailyEventLines(d.dateStr);
+        const eventDisplayHTML = (ev1 || ev2)
+            ? `<div class="w-full flex flex-col gap-0.5">
+                ${ev1 ? `<div class="w-full px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 truncate shadow-2xs text-center leading-tight select-none" title="行事1: ${ev1}">${ev1}</div>` : ''}
+                ${ev2 ? `<div class="w-full px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-100 text-amber-900 border border-amber-300 truncate shadow-2xs text-center leading-tight select-none" title="行事2: ${ev2}">${ev2}</div>` : ''}
+               </div>`
             : `<div class="w-full h-3"></div>`;
 
         html += `

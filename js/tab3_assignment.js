@@ -1279,9 +1279,10 @@ function renderCourseAssignmentTab() {
 
         days.forEach(d => {
             const isSelected = d.dateStr === state.selectedAssignmentDate;
-            const eventVal = state.dailyEvents?.[d.dateStr] || '';
-            const eventTag = eventVal
-                ? `<span class="max-w-[140px] truncate px-1 py-0.2 rounded text-[8px] font-black bg-amber-100 text-amber-900 border border-amber-300 block text-center leading-tight mb-0.5 shadow-2xs" title="特別イベント: ${eventVal}">📌${eventVal}</span>`
+            const [ev1, ev2] = getDailyEventLines(d.dateStr);
+            const eventSummary = [ev1, ev2].filter(Boolean).join(' / ');
+            const eventTag = eventSummary
+                ? `<span class="max-w-[140px] truncate px-1 py-0.2 rounded text-[8px] font-black bg-amber-100 text-amber-900 border border-amber-300 block text-center leading-tight mb-0.5 shadow-2xs" title="特別イベント: ${eventSummary}">📌${eventSummary}</span>`
                 : '';
 
             const progress = getProgressForDate(d.dateStr);

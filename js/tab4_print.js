@@ -901,45 +901,39 @@ function renderPrintTab() {
         html += renderMemberRow(member, extraClass);
     });
 
-    // 4. 空行（PDF下部のレイアウト余白を再現: 上部に太線）
-    html += `
-        <tr class="border-b border-slate-700 bg-white h-7 border-thick-top print-empty-row">
-            <td class="p-1 border border-slate-700"></td>
-            ${days.map((d, idx) => {
-                const isLast = (idx === days.length - 1);
-                const rStyle = isLast ? 'style="border-right: 3px solid #0f172a !important;"' : '';
-                const lastCls = isLast ? 'print-col-last' : '';
-                return `<td class="p-1 border border-slate-700 ${lastCls}" ${rStyle}></td>`;
-            }).join('')}
-        </tr>
-    `;
-
-    // 5. 行事・イベント名行（一番下に表示: 上部に太線）
-    html += `
-        <tr class="bg-amber-50/70 font-bold border-thick-top print-event-row">
-            <td class="p-1.5 border border-slate-700 text-center font-black text-xs text-amber-950 bg-amber-100/90 whitespace-nowrap overflow-hidden">
-                行事・イベント
-            </td>
-    `;
-
-    days.forEach((d, idx) => {
-        const isLast = (idx === days.length - 1);
-        const rightBorderCss = isLast ? 'border-right: 3px solid #0f172a !important;' : '';
-        const lastClass = isLast ? 'print-col-last' : '';
-        const eventVal = state.dailyEvents?.[d.dateStr] || '';
+    // 4. 行事・イベント名行（2段構成: 上部に太線）
+    [
+        { idx: 0, label: '行事・イベント①', rowClass: 'border-thick-top' },
+        { idx: 1, label: '行事・イベント②', rowClass: '' }
+    ].forEach(rowDef => {
         html += `
-            <td class="p-0.5 border border-slate-700 text-center align-middle bg-amber-50/60 overflow-hidden ${lastClass}" style="${rightBorderCss}">
-                ${eventVal ? `
-                    <div class="px-0.5 py-0.5 rounded text-[8.5px] font-black text-amber-950 bg-amber-200/90 border border-amber-300 leading-tight w-full overflow-hidden text-ellipsis whitespace-nowrap" title="${eventVal}">
-                        ${eventVal}
-                    </div>
-                ` : `<span class="text-slate-300 text-[10px]">ー</span>`}
-            </td>
+            <tr class="bg-amber-50/70 font-bold ${rowDef.rowClass} print-event-row">
+                <td class="p-1.5 border border-slate-700 text-center font-black text-xs text-amber-950 bg-amber-100/90 whitespace-nowrap overflow-hidden">
+                    ${rowDef.label}
+                </td>
         `;
+
+        days.forEach((d, idx) => {
+            const isLast = (idx === days.length - 1);
+            const rightBorderCss = isLast ? 'border-right: 3px solid #0f172a !important;' : '';
+            const lastClass = isLast ? 'print-col-last' : '';
+            const lines = getDailyEventLines(d.dateStr);
+            const ev = lines[rowDef.idx] || '';
+            html += `
+                <td class="p-0.5 border border-slate-700 text-center align-middle bg-amber-50/60 overflow-hidden ${lastClass}" style="${rightBorderCss}">
+                    ${ev ? `
+                        <div class="px-0.5 py-0.5 rounded text-[10px] font-black text-amber-950 bg-amber-200/90 border border-amber-300 leading-tight w-full overflow-hidden text-ellipsis whitespace-nowrap" title="${ev}">
+                            ${ev}
+                        </div>
+                    ` : `<span class="text-slate-300 text-[10px]">ー</span>`}
+                </td>
+            `;
+        });
+
+        html += `</tr>`;
     });
 
     html += `
-                </tr>
             </tbody>
         </table>
 

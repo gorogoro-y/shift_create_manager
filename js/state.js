@@ -629,7 +629,14 @@ function getDailyEvent(dateStr) {
     if (!state.dailyEvents || !dateStr) return '';
     return state.dailyEvents[dateStr] || '';
 }
+function getDailyEventLines(dateStr) {
+    const raw = getDailyEvent(dateStr);
+    if (!raw) return ['', ''];
+    const parts = String(raw).split('\n');
+    return [parts[0] || '', parts[1] || ''];
+}
 window.getDailyEvent = getDailyEvent;
+window.getDailyEventLines = getDailyEventLines;
 
 // 2つの日付文字列 (YYYY-MM-DD) の日数差 (dateStrB - dateStrA)
 function getDaysDiff(dateStrA, dateStrB) {
