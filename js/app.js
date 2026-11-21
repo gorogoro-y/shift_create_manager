@@ -150,6 +150,10 @@ window.onload = function() {
     if (typeof updateViewportLock === 'function') {
         updateViewportLock(state.activeTab || 1);
     }
-    renderAll();
     initFirebase();
+    try {
+        renderAll();
+    } catch (err) {
+        console.error('Initial render error:', err);
+    }
 };

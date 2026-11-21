@@ -1344,7 +1344,7 @@ function renderCourseAssignmentTab() {
                 theadHtml += `
                     <th id="th-day-${d.dateStr}" class="p-1 text-center cursor-pointer hover:bg-indigo-50/60 transition border-r border-slate-200 w-[62px] min-w-[62px] max-w-[62px] align-top"
                         onclick="onAssignmentDateChange('${d.dateStr}')"
-                        title="${d.dateStr} (${d.dayOfWeek})${eventVal ? ' ' + eventVal : ''} (${surplusInfo.badgeText} [出勤可能${surplusInfo.availableCount}名/必要${surplusInfo.required}名]) [クリックしてこの日を開く]">
+                        title="${d.dateStr} (${d.dayOfWeek})${eventSummary ? ' ' + eventSummary : ''} (${surplusInfo.badgeText} [出勤可能${surplusInfo.availableCount}名/必要${surplusInfo.required}名]) [クリックしてこの日を開く]">
                         <div class="mb-1">
                             <span class="px-1 py-0.5 border rounded text-[9px] font-black ${surplusInfo.badgeClass} inline-block leading-tight shadow-2xs">
                                 ${surplusInfo.badgeText}
