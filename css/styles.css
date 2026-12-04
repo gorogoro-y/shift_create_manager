@@ -200,11 +200,14 @@ table:not(.print-roster-table) thead th {
         width: 100% !important;
     }
 
-    #view-mode-4 {
+    body:not(.printing-mode-5):not(.printing-mode-6) #view-mode-4 {
         display: block !important;
         padding: 0 !important;
         margin: 0 !important;
         width: 100% !important;
+    }
+    body:not(.printing-mode-6) #view-mode-6 {
+        display: none !important;
     }
     .print-course-badge.print-course-long {
         letter-spacing: -0.03em !important;
@@ -341,7 +344,7 @@ table:not(.print-roster-table) thead th {
         break-after: avoid !important;
     }
 
-    /* タブ6 集計ページ印刷（A4縦） */
+    /* タブ6 集計ページ印刷（B4縦） */
     body.printing-mode-6 #view-mode-4,
     body.printing-mode-6 #view-mode-5 {
         display: none !important;
@@ -395,11 +398,12 @@ table:not(.print-roster-table) thead th {
     }
     body.printing-mode-6 .worktime-summary-table th,
     body.printing-mode-6 .worktime-summary-table td {
-        padding: 1.5px 2px !important;
+        padding: 1px 2.5px !important;
         border: 1px solid #475569 !important;
         white-space: normal !important;
         word-break: break-word !important;
         min-width: 0 !important;
+        line-height: 1.1 !important;
     }
     body.printing-mode-6 .worktime-summary-table .wt-col-idx {
         width: 4% !important;

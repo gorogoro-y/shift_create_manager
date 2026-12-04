@@ -981,8 +981,14 @@ function executeWorkTimeSummaryPrint() {
         printStyle.id = 'tab6-print-style-tag';
         printStyle.textContent = `
             @page {
-                size: A4 portrait !important;
-                margin: 6mm 5mm !important;
+                size: B4 portrait !important;
+                margin: 5mm 4mm !important;
+            }
+            @media print {
+                body.printing-mode-6 #view-mode-4,
+                body.printing-mode-6 #view-mode-5 {
+                    display: none !important;
+                }
             }
         `;
         document.head.appendChild(printStyle);

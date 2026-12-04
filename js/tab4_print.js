@@ -15,7 +15,8 @@ function setPrintPeriod(period) {
 }
 
 function onPrintCutoffChange(val) {
-    state.printCutoffDay = parseInt(val) || 15;
+    const parsed = parseInt(val, 10);
+    state.printCutoffDay = Number.isNaN(parsed) ? 15 : parsed;
     renderPrintTab();
 }
 
@@ -94,15 +95,15 @@ function initCutoffSelectOptions() {
         endDay = numDays;
     }
 
-    // デフォルトカットオフ日
-    if (!state.printCutoffDay || state.printCutoffDay < startDay || state.printCutoffDay > endDay) {
+    // デフォルトカットオフ日（0 = コースなし・休みのみ）
+    if (state.printCutoffDay !== 0 && (!state.printCutoffDay || state.printCutoffDay < startDay || state.printCutoffDay > endDay)) {
         state.printCutoffDay = endDay;
     }
 
-    let optionsHtml = '';
+    let optionsHtml = `<option value="0" ${state.printCutoffDay === 0 ? 'selected' : ''}>コースなし（休みのみ）</option>`;
     for (let d = startDay; d <= endDay; d++) {
         const isSelected = d === state.printCutoffDay ? 'selected' : '';
-        optionsHtml += `<option value="${d}" ${isSelected}>${d}日</option>`;
+        optionsHtml += `<option value="${d}" ${isSelected}>${d}日まで</option>`;
     }
     select.innerHTML = optionsHtml;
 }
@@ -248,7 +249,9 @@ function renderPrintTab() {
         days = allDays.slice(15);
     }
 
-    const cutoffDay = state.printCutoffDay || (state.printPeriod === 'first' ? 15 : numDays);
+    const cutoffDay = (state.printCutoffDay !== undefined && state.printCutoffDay !== null)
+        ? state.printCutoffDay
+        : (state.printPeriod === 'first' ? 15 : numDays);
     const isThinking = state.printMode === 'thinking';
     const branchTitle = state.printBranchTitle || '福岡支店 (ローソンB/C便)';
 
@@ -962,7 +965,9 @@ function getSpreadsheetExportData() {
         days = allDays.slice(15);
     }
 
-    const cutoffDay = state.printCutoffDay || (state.printPeriod === 'first' ? 15 : numDays);
+    const cutoffDay = (state.printCutoffDay !== undefined && state.printCutoffDay !== null)
+        ? state.printCutoffDay
+        : (state.printPeriod === 'first' ? 15 : numDays);
 
     // スタッフの分類と順序（帳票テーブルの表示順: 一般班、同乗専門、待機）
     const regularMembers = [];

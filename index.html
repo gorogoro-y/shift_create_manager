@@ -7,7 +7,7 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261117">
+    <link rel="stylesheet" href="css/styles.css?v=20261204b">
 </head>
 <body class="bg-slate-100 min-h-screen text-slate-800 flex flex-col font-sans antialiased app-viewport-locked">
 
@@ -342,7 +342,6 @@
                     <div id="print-cutoff-container" class="flex items-center gap-1.5 ml-1 pl-3 border-l border-slate-200 hidden">
                         <span class="text-xs font-bold text-slate-700">コース印刷:</span>
                         <select id="print-cutoff-select" onchange="onPrintCutoffChange(this.value)" class="p-1 border border-slate-300 rounded font-bold text-xs bg-white text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500"></select>
-                        <span class="text-xs font-bold text-slate-700">日まで</span>
                         <span class="text-[10px] text-slate-400 font-medium ml-1">※指定日以降は休み情報のみ印字</span>
                     </div>
 
@@ -547,7 +546,7 @@
                         ↺ マスター順に戻す
                     </button>
                     <button type="button" onclick="executeWorkTimeSummaryPrint()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm">
-                        <span>🖨️</span><span>A4印刷</span>
+                        <span>🖨️</span><span>B4印刷</span>
                     </button>
                 </div>
             </div>
