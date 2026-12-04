@@ -260,7 +260,7 @@ function renderPrintTab() {
     const trainingMembers = [];
     const standbyMembers = [];
 
-    state.members.forEach(m => {
+    getActiveMembersForCurrentMonth().forEach(m => {
         const role = getMemberRole(m);
         if (role === 'training_only') {
             trainingMembers.push(m);
@@ -974,7 +974,7 @@ function getSpreadsheetExportData() {
     const trainingMembers = [];
     const standbyMembers = [];
 
-    state.members.forEach(m => {
+    getActiveMembersForCurrentMonth().forEach(m => {
         const role = getMemberRole(m);
         if (role === 'training_only') {
             trainingMembers.push(m);

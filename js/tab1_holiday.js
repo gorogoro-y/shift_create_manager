@@ -221,9 +221,10 @@ function renderMatrixMode1() {
     const prevScrollLeft = container.scrollLeft;
     const days = getMonthDays();
     const isGenerateMode = state.tab1Mode === 'generate';
+    const activeMembers = getActiveMembersForCurrentMonth();
     
     let html = `<table class="min-w-[1550px] w-full text-center border-separate border-spacing-0 text-xs"><thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300">`;
-    html += `<th class="p-2 border-r border-b border-slate-300 min-w-[170px] w-[170px] sticky-col-corner font-bold">メンバー (${state.members.length}名)</th>`;
+    html += `<th class="p-2 border-r border-b border-slate-300 min-w-[170px] w-[170px] sticky-col-corner font-bold">メンバー (${activeMembers.length}名)</th>`;
     html += `
         <th class="p-1 border-r border-b border-slate-300 min-w-[48px] w-[48px] sticky-col-header bg-slate-200 text-slate-700 font-bold text-center" title="先月末日からの継続勤務日数">
             <div class="flex flex-col items-center justify-center gap-0.5">
@@ -236,12 +237,12 @@ function renderMatrixMode1() {
     days.forEach(d => {
         const required = state.dailyRequired[d.dateStr] ?? 31;
         let holidayCount = 0;
-        state.members.forEach(m => {
+        activeMembers.forEach(m => {
             const cell = getCellData(`${m.id}_${d.dateStr}`);
             if (isHolidayValue(cell.shiftId)) holidayCount++;
         });
 
-        const availableCount = state.members.length - holidayCount;
+        const availableCount = activeMembers.length - holidayCount;
         const diff = availableCount - required;
         
         let badgeClass = "bg-emerald-100 text-emerald-800 border-emerald-300";
@@ -300,7 +301,7 @@ function renderMatrixMode1() {
     });
     html += `<th class="p-2 border-l border-b border-slate-300 min-w-[70px] text-center font-bold sticky-col-corner-right">稼働日数</th></tr></thead><tbody>`;
 
-    state.members.forEach(m => {
+    activeMembers.forEach(m => {
         let totalHolidays = 0;
         const allDays = getMonthDays();
         allDays.forEach(ad => {
@@ -447,13 +448,14 @@ function renderFilterToolbar() {
                 : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
         }">
             <span>全員</span>
-            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isAllSelected ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-600'}">${state.members.length}</span>
+            <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isAllSelected ? 'bg-indigo-700 text-white' : 'bg-slate-200 text-slate-600'}">${getActiveMembersForCurrentMonth().length}</span>
         </button>
     `;
 
+    const activeFilterMembers = getActiveMembersForCurrentMonth();
     state.staffAttributes.forEach(attr => {
         const isSelected = state.activeStaffFilter === attr.id;
-        const count = state.members.filter(m => m.attributes && m.attributes.includes(attr.id)).length;
+        const count = activeFilterMembers.filter(m => m.attributes && m.attributes.includes(attr.id)).length;
         
         const activeClasses = isSelected
             ? 'ring-2 ring-offset-1 ring-slate-800 text-white font-extrabold shadow-xs scale-105'
@@ -738,7 +740,7 @@ function getInitialWorkCountBeforeDay(memberId, startDay) {
 
 function executeTab1HolidayGenerate() {
     const { startDay, endDay, days } = getTab1GenRangeDays();
-    const configuredMembers = state.members.filter(m => m.holidayRule && m.holidayRule.type);
+    const configuredMembers = getActiveMembersForCurrentMonth().filter(m => m.holidayRule && m.holidayRule.type);
     if (configuredMembers.length === 0) {
         showMessageModal("休みルール（間隔または曜日指定）が設定されているメンバーがいません。\n「📋 間隔Excel取込」またはメンバー名をクリックして設定してください。");
         return;
@@ -823,7 +825,7 @@ function clearTab1GeneratedHolidays() {
 
     const batchUpdates = {};
     let clearedCount = 0;
-    state.members.forEach(m => {
+    getActiveMembersForCurrentMonth().forEach(m => {
         for (let day = startDay; day <= endDay; day++) {
             const d = days[day - 1];
             if (!d) continue;

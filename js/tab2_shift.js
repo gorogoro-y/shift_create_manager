@@ -254,15 +254,16 @@ function renderMatrixMode2() {
         });
     }
 
+    const activeMembers = getActiveMembersForCurrentMonth();
     const displayMembers = state.activeStaffFilter 
-        ? state.members.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
-        : state.members;
+        ? activeMembers.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
+        : activeMembers;
 
     let html = `<table class="min-w-[2400px] w-full text-center border-separate border-spacing-0 text-xs"><thead><tr class="bg-slate-100 text-slate-700 border-b border-slate-300">`;
     
     const filterNotice = state.activeStaffFilter 
-        ? `<span class="block text-[10px] text-indigo-600 font-bold">絞込中 (${displayMembers.length}/${state.members.length})</span>` 
-        : `<span class="block text-[10px] text-slate-500 font-normal">全員 (${state.members.length}名)</span>`;
+        ? `<span class="block text-[10px] text-indigo-600 font-bold">絞込中 (${displayMembers.length}/${activeMembers.length})</span>` 
+        : `<span class="block text-[10px] text-slate-500 font-normal">全員 (${activeMembers.length}名)</span>`;
 
     html += `<th class="p-2 border-r border-b border-slate-300 min-w-[170px] w-[170px] sticky-col-corner font-bold align-middle">
         <div>メンバー</div>
@@ -290,12 +291,12 @@ function renderMatrixMode2() {
     days.forEach(d => {
         const required = state.dailyRequired[d.dateStr] ?? 31;
         let holidayCount = 0;
-        state.members.forEach(m => {
+        activeMembers.forEach(m => {
             const cell = getCellData(`${m.id}_${d.dateStr}`);
             if (isHolidayValue(cell.shiftId)) holidayCount++;
         });
 
-        const availableCount = state.members.length - holidayCount;
+        const availableCount = activeMembers.length - holidayCount;
         const diff = availableCount - required;
         
         let badgeClass = "bg-emerald-100 text-emerald-800 border-emerald-300";
@@ -313,7 +314,7 @@ function renderMatrixMode2() {
         // 減算方式（目標人数から引いていく表示）
         state.shiftTypes.forEach(st => {
             let count = 0;
-            state.members.forEach(m => {
+            activeMembers.forEach(m => {
                 const cell = getCellData(`${m.id}_${d.dateStr}`);
                 if (cell.shiftId === st.id) count++;
             });
@@ -666,9 +667,10 @@ function pushShiftGenerateUndoSnapshot() {
 
 function executeTab2ShiftGenerate() {
     const { startDay, endDay, days } = getTab2GenRangeDays();
+    const activeMembers = getActiveMembersForCurrentMonth();
     const targetMembers = state.activeStaffFilter
-        ? state.members.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
-        : state.members;
+        ? activeMembers.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
+        : activeMembers;
 
     if (targetMembers.length === 0) {
         showMessageModal("生成対象となるスタッフがいません。");
@@ -824,9 +826,10 @@ function executeTab2ShiftGenerate() {
 
 function clearTab2GeneratedShifts() {
     const { startDay, endDay, days } = getTab2GenRangeDays();
+    const activeMembers = getActiveMembersForCurrentMonth();
     const targetMembers = state.activeStaffFilter
-        ? state.members.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
-        : state.members;
+        ? activeMembers.filter(m => m.attributes && m.attributes.includes(state.activeStaffFilter))
+        : activeMembers;
 
     pushShiftGenerateUndoSnapshot();
 

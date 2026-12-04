@@ -190,7 +190,7 @@ function renderWorkTimeTab() {
     const searchInput = document.getElementById('worktime-search-input');
     const query = (searchInput ? searchInput.value : '').trim().toLowerCase();
 
-    const displayMembers = state.members.filter(m => {
+    const displayMembers = getActiveMembersForCurrentMonth().filter(m => {
         if (!query) return true;
         return (m.name || '').toLowerCase().includes(query);
     });
@@ -753,7 +753,7 @@ function renderWorkTimeSummaryPage() {
     const searchEl = document.getElementById('worktime-summary-search-input');
     const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
 
-    const targetMembers = state.members.filter(m => {
+    const targetMembers = getActiveMembersForCurrentMonth().filter(m => {
         const role = typeof getMemberRole === 'function' ? getMemberRole(m) : (m.role || 'normal');
         if (role === 'training_only' || role === 'standby') return false;
         if (query && !(m.name || '').toLowerCase().includes(query)) return false;

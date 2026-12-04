@@ -18,8 +18,22 @@ function onPrintBranchTitleChange(val) {
 window.onPrintBranchTitleChange = onPrintBranchTitleChange;
 
 function renderMode4() {
+    const currentMonthKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+    const isRetiredMember = (m) => Boolean(m && m.retireMonth && m.retireMonth < currentMonthKey);
+    const retiredCount = state.members.filter(isRetiredMember).length;
+    const activeCount = state.members.length - retiredCount;
+
     const staffCountBadge = document.getElementById('staff-count-badge');
-    if (staffCountBadge) staffCountBadge.innerText = state.members.length;
+    if (staffCountBadge) staffCountBadge.innerText = activeCount;
+
+    const retiredBadge = document.getElementById('settings-retired-count-badge');
+    if (retiredBadge) {
+        retiredBadge.innerText = retiredCount;
+        retiredBadge.classList.toggle('hidden', retiredCount === 0);
+    }
+
+    const showRetiredCb = document.getElementById('settings-show-retired-cb');
+    const showRetired = showRetiredCb ? showRetiredCb.checked : false;
 
     // 帳票拠点名入力欄の同期
     const settingBranchInput = document.getElementById('setting-branch-title-input');
@@ -29,7 +43,11 @@ function renderMode4() {
 
     const staffTableBody = document.getElementById('staff-master-table-body');
     if (staffTableBody) {
-        if (state.members.length === 0) {
+        const visibleEntries = state.members
+            .map((m, realIdx) => ({ m, realIdx, retired: isRetiredMember(m) }))
+            .filter(entry => showRetired || !entry.retired);
+
+        if (visibleEntries.length === 0) {
             staffTableBody.innerHTML = `
                 <tr>
                     <td colspan="6" class="p-6 text-center text-slate-400 font-bold bg-slate-50">
@@ -38,7 +56,7 @@ function renderMode4() {
                 </tr>
             `;
         } else {
-            staffTableBody.innerHTML = state.members.map((m, idx) => {
+            staffTableBody.innerHTML = visibleEntries.map(({ m, realIdx: idx, retired }, dispIdx) => {
                 const badgesHTML = getMemberBadgesHTML(m);
                 const ngCount = (m.ngCourses || []).length;
                 const isFirst = idx === 0;
@@ -56,19 +74,26 @@ function renderMode4() {
                     roleBadge = `<span class="px-1.5 py-0.5 rounded text-[11px] font-bold bg-slate-100 text-slate-600 border border-slate-200">一般</span>`;
                 }
 
+                const periodTags = [];
+                if (m.joinMonth) periodTags.push(`<span class="px-1.5 py-0 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-bold">入社 ${m.joinMonth}</span>`);
+                if (m.retireMonth) periodTags.push(`<span class="px-1.5 py-0 rounded ${retired ? 'bg-slate-200 text-slate-700 border-slate-300' : 'bg-rose-50 text-rose-700 border-rose-200'} border text-[10px] font-bold">${retired ? '退職済' : '退職予定'} ${m.retireMonth}</span>`);
+
                 return `
-                    <tr class="border-b border-slate-200 hover:bg-slate-50">
+                    <tr class="border-b border-slate-200 ${retired ? 'bg-slate-100/80 text-slate-500' : 'hover:bg-slate-50'}">
                         <td class="p-3 text-center">
                             <div class="flex items-center justify-center gap-1">
                                 <div class="flex flex-col gap-0.5">
                                     <button onclick="moveMember(${idx}, -1)" ${isFirst ? 'disabled class="text-slate-300 cursor-not-allowed text-[10px] leading-none px-1 py-0.5"' : 'class="text-slate-600 hover:text-indigo-600 hover:bg-slate-200 rounded text-[10px] leading-none font-black px-1 py-0.5 transition"'} title="上へ移動">▲</button>
                                     <button onclick="moveMember(${idx}, 1)" ${isLast ? 'disabled class="text-slate-300 cursor-not-allowed text-[10px] leading-none px-1 py-0.5"' : 'class="text-slate-600 hover:text-indigo-600 hover:bg-slate-200 rounded text-[10px] leading-none font-black px-1 py-0.5 transition"'} title="下へ移動">▼</button>
                                 </div>
-                                <span class="font-bold text-slate-600 text-xs w-5 text-right">${idx + 1}</span>
+                                <span class="font-bold text-slate-600 text-xs w-5 text-right">${dispIdx + 1}</span>
                             </div>
                         </td>
                         <td class="p-3">${roleBadge}</td>
-                        <td class="p-3 font-bold text-slate-800">${m.name}</td>
+                        <td class="p-3 font-bold ${retired ? 'text-slate-500' : 'text-slate-800'}">
+                            <div>${m.name}</div>
+                            ${periodTags.length > 0 ? `<div class="flex items-center gap-1 flex-wrap mt-0.5">${periodTags.join('')}</div>` : ''}
+                        </td>
                         <td class="p-3">
                             <div class="flex items-center gap-1 flex-wrap">
                                 ${badgesHTML || '<span class="text-xs text-slate-400">なし</span>'}
@@ -470,6 +495,49 @@ function executeCourseImport() {
     showMessageModal(`${addedCount}件のコースを取り込みました！`);
 }
 
+function populateMemberMonthSelects(prefix, ymStr) {
+    const yearEl = document.getElementById(`member-edit-${prefix}-year`);
+    const monthEl = document.getElementById(`member-edit-${prefix}-month`);
+    if (!yearEl || !monthEl) return;
+
+    const match = (ymStr || '').trim().match(/^(\d{4})-(\d{2})$/);
+    const selYear = match ? parseInt(match[1], 10) : null;
+    const selMonth = match ? match[2] : '';
+
+    const baseYear = state.currentYear || new Date().getFullYear();
+    const minYear = Math.min(2020, baseYear - 5, selYear || baseYear);
+    const maxYear = Math.max(baseYear + 5, selYear || baseYear);
+
+    let yHtml = `<option value="">年（未設定）</option>`;
+    for (let y = minYear; y <= maxYear; y++) {
+        yHtml += `<option value="${y}" ${selYear === y ? 'selected' : ''}>${y}年</option>`;
+    }
+    yearEl.innerHTML = yHtml;
+
+    let mHtml = `<option value="">月</option>`;
+    for (let m = 1; m <= 12; m++) {
+        const mm = String(m).padStart(2, '0');
+        mHtml += `<option value="${mm}" ${selMonth === mm ? 'selected' : ''}>${m}月</option>`;
+    }
+    monthEl.innerHTML = mHtml;
+}
+
+function clearMemberMonthSelect(prefix) {
+    const yearEl = document.getElementById(`member-edit-${prefix}-year`);
+    const monthEl = document.getElementById(`member-edit-${prefix}-month`);
+    if (yearEl) yearEl.value = '';
+    if (monthEl) monthEl.value = '';
+}
+window.clearMemberMonthSelect = clearMemberMonthSelect;
+
+function readMemberMonthSelect(prefix) {
+    const y = (document.getElementById(`member-edit-${prefix}-year`)?.value || '').trim();
+    const m = (document.getElementById(`member-edit-${prefix}-month`)?.value || '').trim();
+    if (!y && !m) return '';
+    if (!y || !m) return undefined;
+    return `${y}-${m}`;
+}
+
 function openMemberEditModal(memberId = null) {
     const titleEl = document.getElementById('member-edit-modal-title');
     const deleteContainer = document.getElementById('member-edit-delete-container');
@@ -483,11 +551,15 @@ function openMemberEditModal(memberId = null) {
         titleEl.innerText = '👤 スタッフ情報の編集';
         document.getElementById('member-edit-name').value = member.name;
         if (roleSelect) roleSelect.value = getMemberRole(member);
+        populateMemberMonthSelects('join', member.joinMonth || '');
+        populateMemberMonthSelects('retire', member.retireMonth || '');
         deleteContainer.classList.remove('hidden');
     } else {
         titleEl.innerText = '👤 スタッフの新規追加';
         document.getElementById('member-edit-name').value = '';
         if (roleSelect) roleSelect.value = 'normal';
+        populateMemberMonthSelects('join', '');
+        populateMemberMonthSelects('retire', '');
         deleteContainer.classList.add('hidden');
     }
 
@@ -558,6 +630,20 @@ function saveMemberEdit() {
 
     const roleSelect = document.getElementById('member-edit-role');
     const selectedRole = roleSelect ? roleSelect.value : 'normal';
+    const joinMonth = readMemberMonthSelect('join');
+    const retireMonth = readMemberMonthSelect('retire');
+    if (joinMonth === undefined) {
+        showMessageModal("入社月は「年」と「月」の両方を選択してください（解除する場合はクリアを押してください）。");
+        return;
+    }
+    if (retireMonth === undefined) {
+        showMessageModal("退職月は「年」と「月」の両方を選択してください（解除する場合はクリアを押してください）。");
+        return;
+    }
+    if (joinMonth && retireMonth && joinMonth > retireMonth) {
+        showMessageModal("入社月は退職月以前の年月を指定してください。");
+        return;
+    }
 
     const attrCbs = document.querySelectorAll('.member-attr-checkbox:checked');
     const selectedAttrs = Array.from(attrCbs).map(cb => cb.value);
@@ -585,6 +671,8 @@ function saveMemberEdit() {
         if (member) {
             member.name = newName;
             member.role = selectedRole;
+            member.joinMonth = joinMonth;
+            member.retireMonth = retireMonth;
             member.attributes = selectedAttrs;
             member.ngCourses = selectedNGs;
             member.holidayRule = holidayRule;
@@ -594,6 +682,8 @@ function saveMemberEdit() {
             id: 'm_' + Date.now(),
             name: newName,
             role: selectedRole,
+            joinMonth: joinMonth,
+            retireMonth: retireMonth,
             attributes: selectedAttrs,
             ngCourses: selectedNGs,
             holidayRule: holidayRule

@@ -113,6 +113,28 @@ function getMemberRole(member) {
 }
 window.getMemberRole = getMemberRole;
 
+function getCurrentMonthKey() {
+    return `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+}
+
+function isMemberActiveInMonth(member, monthKey = null) {
+    if (!member) return false;
+    const mk = monthKey || getCurrentMonthKey();
+    const join = (member.joinMonth || '').trim();
+    const retire = (member.retireMonth || '').trim();
+    if (join && mk < join) return false;
+    if (retire && mk > retire) return false;
+    return true;
+}
+
+function getActiveMembersForCurrentMonth() {
+    const mk = getCurrentMonthKey();
+    return (state.members || []).filter(m => isMemberActiveInMonth(m, mk));
+}
+window.getCurrentMonthKey = getCurrentMonthKey;
+window.isMemberActiveInMonth = isMemberActiveInMonth;
+window.getActiveMembersForCurrentMonth = getActiveMembersForCurrentMonth;
+
 
 function saveData() {
     try {

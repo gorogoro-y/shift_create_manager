@@ -55,11 +55,13 @@ function renderAssignmentFilterToolbar() {
 
     const targetDate = state.selectedAssignmentDate;
 
+    const activeMembers = getActiveMembersForCurrentMonth();
+
     // 1. 当日シフト絞り込み（通し・単独など）
     if (shiftContainer) {
         const isAllShift = state.activeAssignmentShiftFilter === null;
 
-        const workingCount = state.members.filter(m => {
+        const workingCount = activeMembers.filter(m => {
             const cell = getCellData(`${m.id}_${targetDate}`);
             return !isHolidayValue(cell.shiftId);
         }).length;
@@ -75,7 +77,7 @@ function renderAssignmentFilterToolbar() {
                     : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300'
             }">
                 <span>全員</span>
-                <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isAllShift ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'}">${state.members.length}</span>
+                <span class="px-1.5 py-0.2 rounded-full text-[10px] ${isAllShift ? 'bg-slate-900 text-white' : 'bg-slate-200 text-slate-600'}">${activeMembers.length}</span>
             </button>
             <button onclick="setAssignmentShiftFilter('working')" class="px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-2xs ${
                 state.activeAssignmentShiftFilter === 'working'
@@ -89,7 +91,7 @@ function renderAssignmentFilterToolbar() {
 
         state.shiftTypes.forEach(st => {
             const isSelected = state.activeAssignmentShiftFilter === st.id;
-            const count = state.members.filter(m => {
+            const count = activeMembers.filter(m => {
                 const cell = getCellData(`${m.id}_${targetDate}`);
                 return cell.shiftId === st.id;
             }).length;
@@ -129,7 +131,7 @@ function renderAssignmentFilterToolbar() {
 
         state.staffAttributes.forEach(attr => {
             const isSelected = state.activeAssignmentStaffFilter === attr.id;
-            const count = state.members.filter(m => m.attributes && m.attributes.includes(attr.id)).length;
+            const count = activeMembers.filter(m => m.attributes && m.attributes.includes(attr.id)).length;
             
             const activeClasses = isSelected
                 ? 'ring-2 ring-offset-1 ring-slate-800 text-white font-extrabold shadow-xs scale-105'
@@ -259,7 +261,7 @@ function getAssignedCoursesMapForDate(dateStr) {
         map[c.id] = { full: [], first: [], second: [] };
     });
 
-    state.members.forEach(m => {
+    getActiveMembersForCurrentMonth().forEach(m => {
         const ca = getCourseAssignment(m.id, dateStr);
         if (!ca) return;
         if (!ca.isSplit) {
@@ -1195,16 +1197,18 @@ function renderCourseAssignmentTab() {
         }
     }
 
+    const activeMembers = getActiveMembersForCurrentMonth();
+
     // 日付別の人数の余り・不足（タブ1、タブ2と同じ計算）
     const getSurplusShortageForDate = (dateStr) => {
         const required = state.dailyRequired?.[dateStr] ?? 31;
         let holidayCount = 0;
-        state.members.forEach(m => {
+        activeMembers.forEach(m => {
             const cell = getCellData(`${m.id}_${dateStr}`);
             if (isHolidayValue(cell.shiftId)) holidayCount++;
         });
 
-        const availableCount = state.members.length - holidayCount;
+        const availableCount = activeMembers.length - holidayCount;
         const diff = availableCount - required;
 
         let badgeClass = "bg-emerald-100 text-emerald-800 border-emerald-300";
@@ -1244,7 +1248,7 @@ function renderCourseAssignmentTab() {
 
     // 日付別進捗（未割当人数）の計算関数
     const getProgressForDate = (dateStr) => {
-        const workingMembers = state.members.filter(m => {
+        const workingMembers = activeMembers.filter(m => {
             const cell = getCellData(`${m.id}_${dateStr}`);
             return !isHolidayValue(cell.shiftId);
         });
@@ -1365,7 +1369,7 @@ function renderCourseAssignmentTab() {
     }
 
     // 2. スタッフ一覧のフィルタリング（基本属性 ＆ 当日シフト）
-    const displayMembers = state.members.filter(m => {
+    const displayMembers = activeMembers.filter(m => {
         // 基本属性フィルタ（1t等）
         if (state.activeAssignmentStaffFilter) {
             if (!m.attributes || !m.attributes.includes(state.activeAssignmentStaffFilter)) {

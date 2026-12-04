@@ -598,7 +598,12 @@
                         <h2 class="font-bold text-lg text-slate-800">スタッフマスター管理 <span class="text-xs font-normal text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200">在籍メンバー (<span id="staff-count-badge">0</span>名)</span></h2>
                         <p class="text-xs text-slate-500">スタッフの登録・編集、区分（リーダー・同乗専門・待機）、保有属性、担当不可NGコースの指定を行います。</p>
                     </div>
-                    <div class="flex items-center gap-2">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 cursor-pointer select-none">
+                            <input type="checkbox" id="settings-show-retired-cb" onchange="renderMode4()" class="rounded text-indigo-600">
+                            <span>退職済みを表示</span>
+                            <span id="settings-retired-count-badge" class="hidden px-1.5 py-0 rounded-full bg-slate-200 text-slate-600 text-[10px] font-black">0</span>
+                        </label>
                         <button onclick="openStaffImportModal()" class="px-3 py-1.5 bg-slate-800 hover:bg-slate-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1">
                             <span>📋</span> スプレッドシート取り込み
                         </button>
@@ -929,6 +934,31 @@
                             <option value="training_only">🎓 同乗専門スタッフ (専用ブロック)</option>
                             <option value="standby">⏳ 待機スタッフ (最下部ブロック)</option>
                         </select>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-xl border border-slate-200">
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-600">入社月（開始月・任意）</label>
+                            <button type="button" onclick="clearMemberMonthSelect('join')" class="text-[10px] font-bold text-slate-500 hover:text-rose-600 underline">クリア</button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <select id="member-edit-join-year" class="flex-1 p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                            <select id="member-edit-join-month" class="w-20 p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1">※設定した月より前の過去月では非表示になります</p>
+                    </div>
+                    <div>
+                        <div class="flex items-center justify-between mb-1">
+                            <label class="block text-xs font-bold text-slate-600">退職月（最終在籍月・任意）</label>
+                            <button type="button" onclick="clearMemberMonthSelect('retire')" class="text-[10px] font-bold text-slate-500 hover:text-rose-600 underline">クリア</button>
+                        </div>
+                        <div class="flex items-center gap-1.5">
+                            <select id="member-edit-retire-year" class="flex-1 p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                            <select id="member-edit-retire-month" class="w-20 p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-indigo-500 outline-none"></select>
+                        </div>
+                        <p class="text-[10px] text-slate-400 mt-1">※翌月以降から自動非表示（過去実績は保持）</p>
                     </div>
                 </div>
 
@@ -1436,15 +1466,15 @@
     </div>
 
     <!-- Modular Scripts -->
-    <script src="js/state.js?v=20261117"></script>
-    <script src="js/firebase.js?v=20261117"></script>
-    <script src="js/tab1_holiday.js?v=20261117"></script>
-    <script src="js/tab2_shift.js?v=20261117"></script>
-    <script src="js/tab3_assignment.js?v=20261117"></script>
-    <script src="js/tab4_print.js?v=20261117"></script>
-    <script src="js/tab4_settings.js?v=20261117"></script>
-    <script src="js/tab5_history.js?v=20261117"></script>
-    <script src="js/tab6_worktime.js?v=20261204"></script>
-    <script src="js/app.js?v=20261204"></script>
+    <script src="js/state.js?v=20261205"></script>
+    <script src="js/firebase.js?v=20261205"></script>
+    <script src="js/tab1_holiday.js?v=20261205"></script>
+    <script src="js/tab2_shift.js?v=20261205"></script>
+    <script src="js/tab3_assignment.js?v=20261205"></script>
+    <script src="js/tab4_print.js?v=20261205"></script>
+    <script src="js/tab4_settings.js?v=20261205b"></script>
+    <script src="js/tab5_history.js?v=20261205"></script>
+    <script src="js/tab6_worktime.js?v=20261205"></script>
+    <script src="js/app.js?v=20261205"></script>
 </body>
 </html>
