@@ -170,6 +170,10 @@ function setWorkTimeSplitMode(mode) {
 }
 
 function renderWorkTimeTab() {
+    if (workTimeViewMode === 'summary') {
+        renderWorkTimeSummaryPage();
+        return;
+    }
     const container = document.getElementById('worktime-table-container');
     if (!container) return;
 
@@ -690,4 +694,271 @@ function executeActualWorkTimeImport() {
     let msg = `${label}の実績データを ${updatedCells} マス取り込みました。`;
     if (unmatched.length > 0) msg += `\n[未一致スタッフ]: ${unmatched.join(', ')}`;
     showMessageModal(msg);
+}
+
+// ==========================================
+// タブ6 集計ページ（平均・予測・稼働日数・シフト比率＆ソート）
+// ==========================================
+
+let workTimeViewMode = 'matrix'; // 'matrix' | 'summary'
+let workTimeSummarySort = { key: 'default', dir: 'desc' };
+
+function toggleWorkTimeSummaryView(showSummary) {
+    workTimeViewMode = showSummary ? 'summary' : 'matrix';
+    const matrixToolbar = document.getElementById('worktime-matrix-toolbar');
+    const summaryToolbar = document.getElementById('worktime-summary-toolbar');
+    const matrixContainer = document.getElementById('worktime-table-container');
+    const summaryContainer = document.getElementById('worktime-summary-container');
+
+    if (matrixToolbar) matrixToolbar.classList.toggle('hidden', showSummary);
+    if (summaryToolbar) summaryToolbar.classList.toggle('hidden', !showSummary);
+    if (matrixContainer) matrixContainer.classList.toggle('hidden', showSummary);
+    if (summaryContainer) summaryContainer.classList.toggle('hidden', !showSummary);
+
+    if (showSummary) {
+        renderWorkTimeSummaryPage();
+    } else {
+        renderWorkTimeTab();
+    }
+}
+
+function setWorkTimeSummarySort(key) {
+    if (workTimeSummarySort.key === key) {
+        workTimeSummarySort.dir = (workTimeSummarySort.dir === 'desc') ? 'asc' : 'desc';
+    } else {
+        workTimeSummarySort.key = key;
+        workTimeSummarySort.dir = (key === 'name') ? 'asc' : 'desc';
+    }
+    renderWorkTimeSummaryPage();
+}
+
+function resetWorkTimeSummarySort() {
+    workTimeSummarySort = { key: 'default', dir: 'desc' };
+    renderWorkTimeSummaryPage();
+}
+
+function formatPctLabel(pct) {
+    if (pct === null || pct === undefined || Number.isNaN(pct)) return 'ー';
+    return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
+}
+
+function renderWorkTimeSummaryPage() {
+    const container = document.getElementById('worktime-summary-container');
+    if (!container) return;
+
+    const prevScroll = container.querySelector('#worktime-summary-scroll-wrapper');
+    const prevScrollTop = prevScroll ? prevScroll.scrollTop : 0;
+
+    const days = getMonthDays();
+    const searchEl = document.getElementById('worktime-summary-search-input');
+    const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+    const targetMembers = state.members.filter(m => {
+        const role = typeof getMemberRole === 'function' ? getMemberRole(m) : (m.role || 'normal');
+        if (role === 'training_only' || role === 'standby') return false;
+        if (query && !(m.name || '').toLowerCase().includes(query)) return false;
+        return true;
+    });
+
+    const shiftTypes = state.shiftTypes || [];
+
+    const rows = targetMembers.map((m, masterIdx) => {
+        const summary = getMemberMonthlyForecastSummary(m.id, days);
+
+        const shiftCounts = {};
+        let totalStampedDays = 0;
+        shiftTypes.forEach(st => { shiftCounts[st.id] = 0; });
+
+        days.forEach(d => {
+            const cell = getCellData(`${m.id}_${d.dateStr}`);
+            if (cell.shiftId && shiftCounts.hasOwnProperty(cell.shiftId)) {
+                shiftCounts[cell.shiftId]++;
+                totalStampedDays++;
+            }
+        });
+
+        const shiftPcts = {};
+        shiftTypes.forEach(st => {
+            shiftPcts[st.id] = totalStampedDays > 0
+                ? Math.round((shiftCounts[st.id] / totalStampedDays) * 1000) / 10
+                : null;
+        });
+
+        return {
+            member: m,
+            masterIdx,
+            ...summary,
+            shiftCounts,
+            shiftPcts,
+            totalStampedDays
+        };
+    });
+
+    // ソート適用
+    const { key, dir } = workTimeSummarySort;
+    if (key !== 'default') {
+        const mul = (dir === 'asc') ? 1 : -1;
+        rows.sort((a, b) => {
+            if (key === 'name') {
+                return (a.member.name || '').localeCompare(b.member.name || '', 'ja') * mul;
+            }
+            let va = null;
+            let vb = null;
+            if (key.startsWith('shift_')) {
+                const stId = key.slice(6);
+                va = a.shiftPcts[stId];
+                vb = b.shiftPcts[stId];
+            } else {
+                va = a[key];
+                vb = b[key];
+            }
+            const aNull = (va === null || va === undefined || Number.isNaN(va));
+            const bNull = (vb === null || vb === undefined || Number.isNaN(vb));
+            if (aNull && bNull) return a.masterIdx - b.masterIdx;
+            if (aNull) return 1;
+            if (bNull) return -1;
+            if (va === vb) return a.masterIdx - b.masterIdx;
+            return (va - vb) * mul;
+        });
+    }
+
+    // サマリーカード用全体集計
+    const validWorkForecasts = rows.map(r => r.forecastWorkSec).filter(v => v !== null);
+    const validRestraintForecasts = rows.map(r => r.forecastRestraintSec).filter(v => v !== null);
+    const overallAvgWorkForecast = validWorkForecasts.length > 0
+        ? Math.round(validWorkForecasts.reduce((s, v) => s + v, 0) / validWorkForecasts.length)
+        : null;
+    const overallAvgRestraintForecast = validRestraintForecasts.length > 0
+        ? Math.round(validRestraintForecasts.reduce((s, v) => s + v, 0) / validRestraintForecasts.length)
+        : null;
+    const overCount = rows.filter(r => r.isOverRestraint).length;
+    const avgWorkDays = rows.length > 0
+        ? (rows.reduce((s, r) => s + r.workDays, 0) / rows.length).toFixed(1)
+        : '0';
+
+    const sortArrow = (colKey) => {
+        if (workTimeSummarySort.key !== colKey) {
+            return `<span class="text-slate-300 ml-0.5">⇅</span>`;
+        }
+        return workTimeSummarySort.dir === 'desc'
+            ? `<span class="text-indigo-600 ml-0.5 font-black">▼</span>`
+            : `<span class="text-indigo-600 ml-0.5 font-black">▲</span>`;
+    };
+
+    const thCls = (colKey, align = 'text-center') => {
+        const active = workTimeSummarySort.key === colKey ? 'bg-indigo-50 text-indigo-900' : 'bg-slate-100 text-slate-700 hover:bg-slate-200/70';
+        return `p-2 border-r border-b border-slate-300 font-extrabold cursor-pointer select-none transition whitespace-nowrap ${align} ${active}`;
+    };
+
+    let html = `
+        <div class="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+                <div class="text-[10px] font-bold text-slate-500">集計対象スタッフ</div>
+                <div class="text-sm font-black text-slate-800">${rows.length}名 <span class="text-[11px] font-bold text-slate-500">（平均稼働 ${avgWorkDays}日）</span></div>
+            </div>
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2">
+                <div class="text-[10px] font-bold text-indigo-700">全体平均 予測労働時間計</div>
+                <div class="text-sm font-black text-indigo-950 font-mono">${formatSecondsToHHMMSS(overallAvgWorkForecast)}</div>
+            </div>
+            <div class="bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2">
+                <div class="text-[10px] font-bold text-amber-800">全体平均 予測拘束時間計</div>
+                <div class="text-sm font-black text-amber-950 font-mono">${formatSecondsToHHMMSS(overallAvgRestraintForecast)}</div>
+            </div>
+            <div class="${overCount > 0 ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50/70 border-emerald-200'} border rounded-xl px-3 py-2">
+                <div class="text-[10px] font-bold ${overCount > 0 ? 'text-rose-700' : 'text-emerald-700'}">284時間超過メンバー</div>
+                <div class="text-sm font-black ${overCount > 0 ? 'text-rose-700' : 'text-emerald-800'}">${overCount}名</div>
+            </div>
+        </div>
+
+        <div id="worktime-summary-scroll-wrapper" class="force-horizontal-scroll w-full flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
+            <table class="w-full text-center border-separate border-spacing-0 text-xs">
+                <thead class="sticky top-0 z-20">
+                    <tr>
+                        <th class="p-2 border-r border-b border-slate-300 bg-slate-100 text-slate-500 font-bold w-10">#</th>
+                        <th onclick="setWorkTimeSummarySort('name')" class="${thCls('name', 'text-left')} min-w-[140px]">メンバー${sortArrow('name')}</th>
+                        <th onclick="setWorkTimeSummarySort('workDays')" class="${thCls('workDays')}">稼働日数${sortArrow('workDays')}</th>
+                        <th onclick="setWorkTimeSummarySort('avgWorkSec')" class="${thCls('avgWorkSec')}">平均労働時間${sortArrow('avgWorkSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('avgRestraintSec')" class="${thCls('avgRestraintSec')}">平均拘束時間${sortArrow('avgRestraintSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('forecastWorkSec')" class="${thCls('forecastWorkSec')}">予測労働時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastWorkSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('forecastRestraintSec')" class="${thCls('forecastRestraintSec')}">予測拘束時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastRestraintSec')}</th>
+                        ${shiftTypes.map(st => `
+                            <th onclick="setWorkTimeSummarySort('shift_${st.id}')" class="${thCls(`shift_${st.id}`)} min-w-[82px]">
+                                <span class="inline-block w-2 h-2 rounded-full mr-1" style="background-color:${st.color}"></span>${st.shortName}比率${sortArrow(`shift_${st.id}`)}
+                            </th>
+                        `).join('')}
+                        <th class="p-2 border-b border-slate-300 bg-slate-100 text-slate-700 font-extrabold min-w-[160px]">シフト比率グラフ</th>
+                    </tr>
+                </thead>
+                <tbody>
+    `;
+
+    if (rows.length === 0) {
+        html += `
+            <tr>
+                <td colspan="${8 + shiftTypes.length}" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
+                    該当するスタッフがいません。
+                </td>
+            </tr>
+        `;
+    } else {
+        rows.forEach((r, idx) => {
+            const m = r.member;
+            const overRowBg = r.isOverRestraint ? 'bg-rose-50/40 hover:bg-rose-50/80' : 'bg-white hover:bg-slate-50';
+            const overNameCell = r.isOverRestraint ? 'member-over-restraint-cell text-rose-700' : 'text-slate-800';
+            const restraintTotalCls = r.isOverRestraint
+                ? 'font-black text-rose-600 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-300 inline-block'
+                : 'font-black text-amber-950';
+
+            const barSegments = r.totalStampedDays > 0
+                ? shiftTypes.map(st => {
+                    const pct = r.shiftPcts[st.id] || 0;
+                    if (pct <= 0) return '';
+                    return `<div style="width:${pct}%; background-color:${st.color}" class="h-full" title="${st.name}: ${r.shiftCounts[st.id]}日 (${formatPctLabel(pct)})"></div>`;
+                }).join('')
+                : '';
+
+            html += `
+                <tr class="border-b border-slate-200 transition ${overRowBg}">
+                    <td class="p-2 border-r border-b border-slate-200 text-slate-400 font-bold">${idx + 1}</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-bold text-left ${overNameCell}">${m.name}</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-extrabold text-slate-700">${r.workDays}日</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-mono font-bold text-indigo-800">${formatSecondsToHHMMSS(r.avgWorkSec)}</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-mono font-bold text-slate-700">${formatSecondsToHHMMSS(r.avgRestraintSec)}</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-mono font-black text-indigo-950">
+                        <div>${formatSecondsToHHMMSS(r.forecastWorkSec)}</div>
+                        <div class="text-[9px] font-sans font-normal text-slate-500">実${r.actualDayCount}日 / 予${r.predDayCount}日</div>
+                    </td>
+                    <td class="p-2 border-r border-b border-slate-200 font-mono">
+                        <div class="${restraintTotalCls}">${formatSecondsToHHMMSS(r.forecastRestraintSec)}</div>
+                    </td>
+                    ${shiftTypes.map(st => {
+                        const pct = r.shiftPcts[st.id];
+                        const cnt = r.shiftCounts[st.id] || 0;
+                        return `
+                            <td class="p-2 border-r border-b border-slate-200 font-bold text-slate-800">
+                                <div>${formatPctLabel(pct)}</div>
+                                <div class="text-[9px] text-slate-400 font-normal">${cnt}日</div>
+                            </td>
+                        `;
+                    }).join('')}
+                    <td class="p-2 border-b border-slate-200">
+                        ${r.totalStampedDays > 0 ? `
+                            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">${barSegments}</div>
+                            <div class="text-[9px] text-slate-500 mt-0.5 truncate">
+                                ${shiftTypes.map(st => `${st.shortName}${formatPctLabel(r.shiftPcts[st.id])}`).join(' / ')}
+                            </div>
+                        ` : `<span class="text-slate-300 text-[10px]">未設定</span>`}
+                    </td>
+                </tr>
+            `;
+        });
+    }
+
+    html += `</tbody></table></div>`;
+    container.innerHTML = html;
+
+    const newScroll = container.querySelector('#worktime-summary-scroll-wrapper');
+    if (newScroll) {
+        newScroll.scrollTop = prevScrollTop;
+    }
 }

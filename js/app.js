@@ -144,6 +144,10 @@ window.openActualWorkTimeImportModal = openActualWorkTimeImportModal;
 window.closeActualWorkTimeImportModal = closeActualWorkTimeImportModal;
 window.executeActualWorkTimeImport = executeActualWorkTimeImport;
 window.isMemberOverRestraintLimit = isMemberOverRestraintLimit;
+window.toggleWorkTimeSummaryView = toggleWorkTimeSummaryView;
+window.setWorkTimeSummarySort = setWorkTimeSummarySort;
+window.resetWorkTimeSummarySort = resetWorkTimeSummarySort;
+window.renderWorkTimeSummaryPage = renderWorkTimeSummaryPage;
 
 window.onload = function() {
     loadData();
