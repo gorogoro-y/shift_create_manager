@@ -487,9 +487,9 @@
         </div>
 
         <!-- タブ6: 労働時間・拘束時間 予測＆実績集計 -->
-        <div id="view-mode-6" class="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden hidden">
+        <div id="view-mode-6" class="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden print:block print:overflow-visible hidden">
             <!-- マトリクス表示用ツールバー -->
-            <div id="worktime-matrix-toolbar" class="shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
+            <div id="worktime-matrix-toolbar" class="no-print shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 flex-wrap">
                     <div class="flex items-center gap-1.5 bg-slate-50 p-1.5 px-2.5 rounded-lg border border-slate-200 text-xs">
                         <span class="font-bold text-slate-700">🔀 分割シフト計算:</span>
@@ -527,7 +527,7 @@
             </div>
 
             <!-- 集計ページ用ツールバー -->
-            <div id="worktime-summary-toolbar" class="hidden shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
+            <div id="worktime-summary-toolbar" class="no-print hidden shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 flex-wrap">
                     <button type="button" onclick="toggleWorkTimeSummaryView(false)" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-xl text-xs font-black transition flex items-center gap-1.5">
                         <span>◀</span><span>日別マトリクスに戻る</span>
@@ -546,12 +546,15 @@
                     <button type="button" onclick="resetWorkTimeSummarySort()" class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition">
                         ↺ マスター順に戻す
                     </button>
+                    <button type="button" onclick="executeWorkTimeSummaryPrint()" class="px-3.5 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-xl text-xs font-black transition flex items-center gap-1.5 shadow-sm">
+                        <span>🖨️</span><span>A4印刷</span>
+                    </button>
                 </div>
             </div>
 
-            <div class="flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden p-2 sm:p-3 flex flex-col">
+            <div class="flex-1 min-h-0 bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden p-2 sm:p-3 flex flex-col print:block print:border-none print:shadow-none print:p-0 print:overflow-visible">
                 <div id="worktime-table-container" class="w-full flex-1 min-h-0 flex flex-col"></div>
-                <div id="worktime-summary-container" class="hidden w-full flex-1 min-h-0 flex flex-col"></div>
+                <div id="worktime-summary-container" class="hidden w-full flex-1 min-h-0 flex flex-col print:block"></div>
             </div>
         </div>
 

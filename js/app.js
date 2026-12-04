@@ -148,6 +148,7 @@ window.toggleWorkTimeSummaryView = toggleWorkTimeSummaryView;
 window.setWorkTimeSummarySort = setWorkTimeSummarySort;
 window.resetWorkTimeSummarySort = resetWorkTimeSummarySort;
 window.renderWorkTimeSummaryPage = renderWorkTimeSummaryPage;
+window.executeWorkTimeSummaryPrint = executeWorkTimeSummaryPrint;
 
 window.onload = function() {
     loadData();

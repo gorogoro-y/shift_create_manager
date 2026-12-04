@@ -823,6 +823,15 @@ function renderWorkTimeSummaryPage() {
     }
 
     // サマリーカード用全体集計
+    const validDailyAvgWork = rows.map(r => r.avgWorkSec).filter(v => v !== null);
+    const validDailyAvgRestraint = rows.map(r => r.avgRestraintSec).filter(v => v !== null);
+    const overallDailyAvgWork = validDailyAvgWork.length > 0
+        ? Math.round(validDailyAvgWork.reduce((s, v) => s + v, 0) / validDailyAvgWork.length)
+        : null;
+    const overallDailyAvgRestraint = validDailyAvgRestraint.length > 0
+        ? Math.round(validDailyAvgRestraint.reduce((s, v) => s + v, 0) / validDailyAvgRestraint.length)
+        : null;
+
     const validWorkForecasts = rows.map(r => r.forecastWorkSec).filter(v => v !== null);
     const validRestraintForecasts = rows.map(r => r.forecastRestraintSec).filter(v => v !== null);
     const overallAvgWorkForecast = validWorkForecasts.length > 0
@@ -838,7 +847,7 @@ function renderWorkTimeSummaryPage() {
 
     const sortArrow = (colKey) => {
         if (workTimeSummarySort.key !== colKey) {
-            return `<span class="text-slate-300 ml-0.5">⇅</span>`;
+            return `<span class="text-slate-300 ml-0.5 no-print">⇅</span>`;
         }
         return workTimeSummarySort.dir === 'desc'
             ? `<span class="text-indigo-600 ml-0.5 font-black">▼</span>`
@@ -851,42 +860,54 @@ function renderWorkTimeSummaryPage() {
     };
 
     let html = `
-        <div class="shrink-0 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2.5">
-            <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
+        <div class="hidden print:flex items-center justify-between border-b-2 border-slate-800 pb-1 mb-2">
+            <div class="text-sm font-black text-slate-900">${state.currentYear}年${state.currentMonth}月 労働・拘束時間・シフト比率 集計一覧</div>
+            <div class="text-[10px] text-slate-600 font-bold">対象: ${rows.length}名（同乗専門・待機除く）</div>
+        </div>
+
+        <div class="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-2.5 print:grid-cols-6 print:gap-1 print:mb-1.5 print:w-[99.5%] print:mx-auto">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
                 <div class="text-[10px] font-bold text-slate-500">集計対象スタッフ</div>
-                <div class="text-sm font-black text-slate-800">${rows.length}名 <span class="text-[11px] font-bold text-slate-500">（平均稼働 ${avgWorkDays}日）</span></div>
+                <div class="text-sm font-black text-slate-800 print:text-xs">${rows.length}名 <span class="text-[11px] font-bold text-slate-500 print:text-[9px]">(平均${avgWorkDays}日)</span></div>
             </div>
-            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2">
-                <div class="text-[10px] font-bold text-indigo-700">全体平均 予測労働時間計</div>
-                <div class="text-sm font-black text-indigo-950 font-mono">${formatSecondsToHHMMSS(overallAvgWorkForecast)}</div>
+            <div class="bg-sky-50/70 border border-sky-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
+                <div class="text-[10px] font-bold text-sky-800">1日平均 労働時間</div>
+                <div class="text-sm font-black text-sky-950 font-mono print:text-xs">${formatSecondsToHHMMSS(overallDailyAvgWork)}</div>
             </div>
-            <div class="bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2">
-                <div class="text-[10px] font-bold text-amber-800">全体平均 予測拘束時間計</div>
-                <div class="text-sm font-black text-amber-950 font-mono">${formatSecondsToHHMMSS(overallAvgRestraintForecast)}</div>
+            <div class="bg-orange-50/70 border border-orange-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
+                <div class="text-[10px] font-bold text-orange-800">1日平均 拘束時間</div>
+                <div class="text-sm font-black text-orange-950 font-mono print:text-xs">${formatSecondsToHHMMSS(overallDailyAvgRestraint)}</div>
             </div>
-            <div class="${overCount > 0 ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50/70 border-emerald-200'} border rounded-xl px-3 py-2">
-                <div class="text-[10px] font-bold ${overCount > 0 ? 'text-rose-700' : 'text-emerald-700'}">284時間超過メンバー</div>
-                <div class="text-sm font-black ${overCount > 0 ? 'text-rose-700' : 'text-emerald-800'}">${overCount}名</div>
+            <div class="bg-indigo-50/70 border border-indigo-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
+                <div class="text-[10px] font-bold text-indigo-700">予測労働時間計(平均)</div>
+                <div class="text-sm font-black text-indigo-950 font-mono print:text-xs">${formatSecondsToHHMMSS(overallAvgWorkForecast)}</div>
+            </div>
+            <div class="bg-amber-50/70 border border-amber-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
+                <div class="text-[10px] font-bold text-amber-800">予測拘束時間計(平均)</div>
+                <div class="text-sm font-black text-amber-950 font-mono print:text-xs">${formatSecondsToHHMMSS(overallAvgRestraintForecast)}</div>
+            </div>
+            <div class="${overCount > 0 ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50/70 border-emerald-200'} border rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
+                <div class="text-[10px] font-bold ${overCount > 0 ? 'text-rose-700' : 'text-emerald-700'}">284時間超過</div>
+                <div class="text-sm font-black ${overCount > 0 ? 'text-rose-700' : 'text-emerald-800'} print:text-xs">${overCount}名</div>
             </div>
         </div>
 
-        <div id="worktime-summary-scroll-wrapper" class="force-horizontal-scroll w-full flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200">
-            <table class="w-full text-center border-separate border-spacing-0 text-xs">
+        <div id="worktime-summary-scroll-wrapper" class="force-horizontal-scroll w-full flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200 print:overflow-visible print:rounded-none print:border-none">
+            <table class="w-full text-center border-separate border-spacing-0 text-xs worktime-summary-table">
                 <thead class="sticky top-0 z-20">
                     <tr>
-                        <th class="p-2 border-r border-b border-slate-300 bg-slate-100 text-slate-500 font-bold w-10">#</th>
-                        <th onclick="setWorkTimeSummarySort('name')" class="${thCls('name', 'text-left')} min-w-[140px]">メンバー${sortArrow('name')}</th>
-                        <th onclick="setWorkTimeSummarySort('workDays')" class="${thCls('workDays')}">稼働日数${sortArrow('workDays')}</th>
-                        <th onclick="setWorkTimeSummarySort('avgWorkSec')" class="${thCls('avgWorkSec')}">平均労働時間${sortArrow('avgWorkSec')}</th>
-                        <th onclick="setWorkTimeSummarySort('avgRestraintSec')" class="${thCls('avgRestraintSec')}">平均拘束時間${sortArrow('avgRestraintSec')}</th>
-                        <th onclick="setWorkTimeSummarySort('forecastWorkSec')" class="${thCls('forecastWorkSec')}">予測労働時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastWorkSec')}</th>
-                        <th onclick="setWorkTimeSummarySort('forecastRestraintSec')" class="${thCls('forecastRestraintSec')}">予測拘束時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastRestraintSec')}</th>
+                        <th class="p-2 border-r border-b border-slate-300 bg-slate-100 text-slate-500 font-bold w-10 wt-col-idx">#</th>
+                        <th onclick="setWorkTimeSummarySort('name')" class="${thCls('name', 'text-left')} min-w-[115px] wt-col-name">メンバー${sortArrow('name')}</th>
+                        <th onclick="setWorkTimeSummarySort('workDays')" class="${thCls('workDays')} wt-col-days">稼働日数${sortArrow('workDays')}</th>
+                        <th onclick="setWorkTimeSummarySort('avgWorkSec')" class="${thCls('avgWorkSec')} wt-col-avg">平均労働時間${sortArrow('avgWorkSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('avgRestraintSec')" class="${thCls('avgRestraintSec')} wt-col-avg">平均拘束時間${sortArrow('avgRestraintSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('forecastWorkSec')" class="${thCls('forecastWorkSec')} wt-col-fwork">予測労働時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastWorkSec')}</th>
+                        <th onclick="setWorkTimeSummarySort('forecastRestraintSec')" class="${thCls('forecastRestraintSec')} min-w-[140px] wt-col-frestraint">予測拘束時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastRestraintSec')}</th>
                         ${shiftTypes.map(st => `
-                            <th onclick="setWorkTimeSummarySort('shift_${st.id}')" class="${thCls(`shift_${st.id}`)} min-w-[82px]">
+                            <th onclick="setWorkTimeSummarySort('shift_${st.id}')" class="${thCls(`shift_${st.id}`)} min-w-[66px] wt-col-ratio">
                                 <span class="inline-block w-2 h-2 rounded-full mr-1" style="background-color:${st.color}"></span>${st.shortName}比率${sortArrow(`shift_${st.id}`)}
                             </th>
                         `).join('')}
-                        <th class="p-2 border-b border-slate-300 bg-slate-100 text-slate-700 font-extrabold min-w-[160px]">シフト比率グラフ</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -895,7 +916,7 @@ function renderWorkTimeSummaryPage() {
     if (rows.length === 0) {
         html += `
             <tr>
-                <td colspan="${8 + shiftTypes.length}" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
+                <td colspan="${7 + shiftTypes.length}" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
                     該当するスタッフがいません。
                 </td>
             </tr>
@@ -908,14 +929,6 @@ function renderWorkTimeSummaryPage() {
             const restraintTotalCls = r.isOverRestraint
                 ? 'font-black text-rose-600 bg-rose-100 px-1.5 py-0.5 rounded border border-rose-300 inline-block'
                 : 'font-black text-amber-950';
-
-            const barSegments = r.totalStampedDays > 0
-                ? shiftTypes.map(st => {
-                    const pct = r.shiftPcts[st.id] || 0;
-                    if (pct <= 0) return '';
-                    return `<div style="width:${pct}%; background-color:${st.color}" class="h-full" title="${st.name}: ${r.shiftCounts[st.id]}日 (${formatPctLabel(pct)})"></div>`;
-                }).join('')
-                : '';
 
             html += `
                 <tr class="border-b border-slate-200 transition ${overRowBg}">
@@ -934,21 +947,17 @@ function renderWorkTimeSummaryPage() {
                     ${shiftTypes.map(st => {
                         const pct = r.shiftPcts[st.id];
                         const cnt = r.shiftCounts[st.id] || 0;
+                        const isOver55 = pct !== null && pct > 55;
+                        const cellHighlight = isOver55
+                            ? 'bg-amber-100 text-amber-950 font-black ring-1 ring-inset ring-amber-400'
+                            : 'font-bold text-slate-800';
                         return `
-                            <td class="p-2 border-r border-b border-slate-200 font-bold text-slate-800">
+                            <td class="p-2 border-r border-b border-slate-200 ${cellHighlight}" ${isOver55 ? `title="${st.name}が55%を超えています (${formatPctLabel(pct)})"` : ''}>
                                 <div>${formatPctLabel(pct)}</div>
-                                <div class="text-[9px] text-slate-400 font-normal">${cnt}日</div>
+                                <div class="text-[9px] ${isOver55 ? 'text-amber-800 font-bold' : 'text-slate-400 font-normal'}">${cnt}日</div>
                             </td>
                         `;
                     }).join('')}
-                    <td class="p-2 border-b border-slate-200">
-                        ${r.totalStampedDays > 0 ? `
-                            <div class="w-full h-3 bg-slate-100 rounded-full overflow-hidden flex border border-slate-200">${barSegments}</div>
-                            <div class="text-[9px] text-slate-500 mt-0.5 truncate">
-                                ${shiftTypes.map(st => `${st.shortName}${formatPctLabel(r.shiftPcts[st.id])}`).join(' / ')}
-                            </div>
-                        ` : `<span class="text-slate-300 text-[10px]">未設定</span>`}
-                    </td>
                 </tr>
             `;
         });
@@ -961,4 +970,32 @@ function renderWorkTimeSummaryPage() {
     if (newScroll) {
         newScroll.scrollTop = prevScrollTop;
     }
+}
+
+function executeWorkTimeSummaryPrint() {
+    document.body.classList.add('printing-mode-6');
+
+    let printStyle = document.getElementById('tab6-print-style-tag');
+    if (!printStyle) {
+        printStyle = document.createElement('style');
+        printStyle.id = 'tab6-print-style-tag';
+        printStyle.textContent = `
+            @page {
+                size: A4 portrait !important;
+                margin: 6mm 5mm !important;
+            }
+        `;
+        document.head.appendChild(printStyle);
+    }
+
+    const cleanup = () => {
+        document.body.classList.remove('printing-mode-6');
+        window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+
+    setTimeout(() => {
+        window.print();
+        setTimeout(cleanup, 1000);
+    }, 50);
 }
