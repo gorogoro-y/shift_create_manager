@@ -303,6 +303,7 @@ function updateViewportLock(tabNum) {
 }
 
 function switchTab(tabNum) {
+    document.body.classList.remove('printing-mode-5', 'printing-mode-6');
     state.activeTab = tabNum;
     updateViewportLock(tabNum);
     const tabKeys = [1, 2, 3, 4, 5, 6, 'settings'];

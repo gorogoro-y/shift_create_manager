@@ -973,6 +973,10 @@ function renderWorkTimeSummaryPage() {
 }
 
 function executeWorkTimeSummaryPrint() {
+    document.body.classList.remove('printing-mode-5');
+    const tab5Style = document.getElementById('tab5-print-style-tag');
+    if (tab5Style) tab5Style.remove();
+
     document.body.classList.add('printing-mode-6');
 
     let printStyle = document.getElementById('tab6-print-style-tag');
@@ -996,12 +1000,13 @@ function executeWorkTimeSummaryPrint() {
 
     const cleanup = () => {
         document.body.classList.remove('printing-mode-6');
+        const st = document.getElementById('tab6-print-style-tag');
+        if (st) st.remove();
         window.removeEventListener('afterprint', cleanup);
     };
     window.addEventListener('afterprint', cleanup);
 
     setTimeout(() => {
         window.print();
-        setTimeout(cleanup, 1000);
     }, 50);
 }
