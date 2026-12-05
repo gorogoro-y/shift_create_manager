@@ -50,10 +50,9 @@ function renderCourseHistoryTab() {
         .filter(c => c.isRequired !== false)
         .sort((a, b) => (a.order || 0) - (b.order || 0));
 
-    // スタッフ絞り込み（同乗・待機区分および対象月未在籍は非表示・集計外）
-    const targetMonthKey = targetDateStr ? targetDateStr.substring(0, 7) : getCurrentMonthKey();
+    // スタッフ絞り込み（同乗・待機区分および表示中年月で未在籍は非表示・集計外）
     const targetMembers = (state.members || []).filter(m => {
-        if (!isMemberActiveInMonth(m, targetMonthKey)) return false;
+        if (!isMemberActiveInMonth(m)) return false;
         const role = getMemberRole(m);
         return role !== 'training_only' && role !== 'standby';
     });
