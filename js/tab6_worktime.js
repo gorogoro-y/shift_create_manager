@@ -148,6 +148,7 @@ function getMemberMonthlyForecastSummary(memberId, days) {
 
     return {
         workDays,
+        holidayDays: totalHolidays,
         avgWorkSec,
         avgRestraintSec,
         forecastWorkSec,
@@ -172,6 +173,10 @@ function setWorkTimeSplitMode(mode) {
 function renderWorkTimeTab() {
     if (workTimeViewMode === 'summary') {
         renderWorkTimeSummaryPage();
+        return;
+    }
+    if (workTimeViewMode === 'compat') {
+        renderWorkTimeCompatPage();
         return;
     }
     const container = document.getElementById('worktime-table-container');
@@ -707,18 +712,45 @@ function toggleWorkTimeSummaryView(showSummary) {
     workTimeViewMode = showSummary ? 'summary' : 'matrix';
     const matrixToolbar = document.getElementById('worktime-matrix-toolbar');
     const summaryToolbar = document.getElementById('worktime-summary-toolbar');
+    const compatToolbar = document.getElementById('worktime-compat-toolbar');
     const matrixContainer = document.getElementById('worktime-table-container');
     const summaryContainer = document.getElementById('worktime-summary-container');
+    const compatContainer = document.getElementById('worktime-compat-container');
 
     if (matrixToolbar) matrixToolbar.classList.toggle('hidden', showSummary);
     if (summaryToolbar) summaryToolbar.classList.toggle('hidden', !showSummary);
+    if (compatToolbar) compatToolbar.classList.add('hidden');
     if (matrixContainer) matrixContainer.classList.toggle('hidden', showSummary);
     if (summaryContainer) summaryContainer.classList.toggle('hidden', !showSummary);
+    if (compatContainer) compatContainer.classList.add('hidden');
 
     if (showSummary) {
         renderWorkTimeSummaryPage();
     } else {
         renderWorkTimeTab();
+    }
+}
+
+function toggleWorkTimeCompatView(showCompat) {
+    workTimeViewMode = showCompat ? 'compat' : 'summary';
+    const matrixToolbar = document.getElementById('worktime-matrix-toolbar');
+    const summaryToolbar = document.getElementById('worktime-summary-toolbar');
+    const compatToolbar = document.getElementById('worktime-compat-toolbar');
+    const matrixContainer = document.getElementById('worktime-table-container');
+    const summaryContainer = document.getElementById('worktime-summary-container');
+    const compatContainer = document.getElementById('worktime-compat-container');
+
+    if (matrixToolbar) matrixToolbar.classList.add('hidden');
+    if (summaryToolbar) summaryToolbar.classList.toggle('hidden', showCompat);
+    if (compatToolbar) compatToolbar.classList.toggle('hidden', !showCompat);
+    if (matrixContainer) matrixContainer.classList.add('hidden');
+    if (summaryContainer) summaryContainer.classList.toggle('hidden', showCompat);
+    if (compatContainer) compatContainer.classList.toggle('hidden', !showCompat);
+
+    if (showCompat) {
+        renderWorkTimeCompatPage();
+    } else {
+        renderWorkTimeSummaryPage();
     }
 }
 
@@ -844,6 +876,9 @@ function renderWorkTimeSummaryPage() {
     const avgWorkDays = rows.length > 0
         ? (rows.reduce((s, r) => s + r.workDays, 0) / rows.length).toFixed(1)
         : '0';
+    const avgHolidayDays = rows.length > 0
+        ? (rows.reduce((s, r) => s + r.holidayDays, 0) / rows.length).toFixed(1)
+        : '0';
 
     const sortArrow = (colKey) => {
         if (workTimeSummarySort.key !== colKey) {
@@ -868,7 +903,7 @@ function renderWorkTimeSummaryPage() {
         <div class="shrink-0 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 mb-2.5 print:grid-cols-6 print:gap-1 print:mb-1.5 print:w-[99.5%] print:mx-auto">
             <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
                 <div class="text-[10px] font-bold text-slate-500">集計対象スタッフ</div>
-                <div class="text-sm font-black text-slate-800 print:text-xs">${rows.length}名 <span class="text-[11px] font-bold text-slate-500 print:text-[9px]">(平均${avgWorkDays}日)</span></div>
+                <div class="text-sm font-black text-slate-800 print:text-xs">${rows.length}名 <span class="text-[11px] font-bold text-slate-500 print:text-[9px]">(平均稼働${avgWorkDays}日 / 休日${avgHolidayDays}日)</span></div>
             </div>
             <div class="bg-sky-50/70 border border-sky-200 rounded-xl px-3 py-2 print:px-1.5 print:py-1 print:rounded">
                 <div class="text-[10px] font-bold text-sky-800">1日平均 労働時間</div>
@@ -899,6 +934,7 @@ function renderWorkTimeSummaryPage() {
                         <th class="p-2 border-r border-b border-slate-300 bg-slate-100 text-slate-500 font-bold w-10 wt-col-idx">#</th>
                         <th onclick="setWorkTimeSummarySort('name')" class="${thCls('name', 'text-left')} min-w-[115px] wt-col-name">メンバー${sortArrow('name')}</th>
                         <th onclick="setWorkTimeSummarySort('workDays')" class="${thCls('workDays')} wt-col-days">稼働日数${sortArrow('workDays')}</th>
+                        <th onclick="setWorkTimeSummarySort('holidayDays')" class="${thCls('holidayDays')} wt-col-days">休日数${sortArrow('holidayDays')}</th>
                         <th onclick="setWorkTimeSummarySort('avgWorkSec')" class="${thCls('avgWorkSec')} wt-col-avg">平均労働時間${sortArrow('avgWorkSec')}</th>
                         <th onclick="setWorkTimeSummarySort('avgRestraintSec')" class="${thCls('avgRestraintSec')} wt-col-avg">平均拘束時間${sortArrow('avgRestraintSec')}</th>
                         <th onclick="setWorkTimeSummarySort('forecastWorkSec')" class="${thCls('forecastWorkSec')} wt-col-fwork">予測労働時間計<div class="text-[9px] font-normal text-slate-500">(実測値含む)</div>${sortArrow('forecastWorkSec')}</th>
@@ -916,7 +952,7 @@ function renderWorkTimeSummaryPage() {
     if (rows.length === 0) {
         html += `
             <tr>
-                <td colspan="${7 + shiftTypes.length}" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
+                <td colspan="${8 + shiftTypes.length}" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
                     該当するスタッフがいません。
                 </td>
             </tr>
@@ -935,6 +971,7 @@ function renderWorkTimeSummaryPage() {
                     <td class="p-2 border-r border-b border-slate-200 text-slate-400 font-bold">${idx + 1}</td>
                     <td class="p-2 border-r border-b border-slate-200 font-bold text-left ${overNameCell}">${m.name}</td>
                     <td class="p-2 border-r border-b border-slate-200 font-extrabold text-slate-700">${r.workDays}日</td>
+                    <td class="p-2 border-r border-b border-slate-200 font-extrabold text-rose-700">${r.holidayDays}日</td>
                     <td class="p-2 border-r border-b border-slate-200 font-mono font-bold text-indigo-800">${formatSecondsToHHMMSS(r.avgWorkSec)}</td>
                     <td class="p-2 border-r border-b border-slate-200 font-mono font-bold text-slate-700">${formatSecondsToHHMMSS(r.avgRestraintSec)}</td>
                     <td class="p-2 border-r border-b border-slate-200 font-mono font-black text-indigo-950">
@@ -1001,6 +1038,332 @@ function executeWorkTimeSummaryPrint() {
     const cleanup = () => {
         document.body.classList.remove('printing-mode-6');
         const st = document.getElementById('tab6-print-style-tag');
+        if (st) st.remove();
+        window.removeEventListener('afterprint', cleanup);
+    };
+    window.addEventListener('afterprint', cleanup);
+
+    setTimeout(() => {
+        window.print();
+    }, 50);
+}
+
+// ==========================================
+// 対応コース一覧（9時間インターバル判定）
+// ==========================================
+
+function ensureCourseCompatData() {
+    if (!state.courseCompatData) {
+        state.courseCompatData = { periodLabel: '', rows: [], startTimes: [] };
+    }
+    if (!Array.isArray(state.courseCompatData.rows)) state.courseCompatData.rows = [];
+    if (!Array.isArray(state.courseCompatData.startTimes)) state.courseCompatData.startTimes = [];
+    return state.courseCompatData;
+}
+
+function getCompatCourseMatch(nineHoursLaterSec, sortedStartTimes) {
+    if (nineHoursLaterSec === null || nineHoursLaterSec === undefined || sortedStartTimes.length === 0) {
+        return { text: 'ー', type: 'none' };
+    }
+    const idx = sortedStartTimes.findIndex(st => st.startSec >= nineHoursLaterSec);
+    if (idx === -1) {
+        return { text: '該当なし', type: 'ng' };
+    }
+    if (idx === 0) {
+        return { text: 'すべてOK', type: 'all_ok' };
+    }
+    return { text: `${sortedStartTimes[idx].courseName}コース以降`, type: 'partial' };
+}
+
+function getCompatCourseLabelForName(courseName) {
+    if (!courseName) return null;
+    const data = ensureCourseCompatData();
+    if (!data.rows || data.rows.length === 0) return null;
+    const normalize = (s) => String(s || '').replace(/コース/g, '').replace(/[\s\u3000]+/g, '').toLowerCase();
+    const target = normalize(courseName);
+    if (!target) return null;
+
+    const row = data.rows.find(r => normalize(r.courseName) === target);
+    if (!row || typeof row.clockOutSec !== 'number') return null;
+
+    const sortedStartTimes = [...data.startTimes].sort((a, b) => a.startSec - b.startSec);
+    const nineLaterSec = (row.clockOutSec + 9 * 3600) % (24 * 3600);
+    const match = getCompatCourseMatch(nineLaterSec, sortedStartTimes);
+    return match && match.type !== 'none' ? match.text : null;
+}
+
+function renderWorkTimeCompatPage() {
+    const container = document.getElementById('worktime-compat-container');
+    if (!container) return;
+
+    const data = ensureCourseCompatData();
+    const sortedStartTimes = [...data.startTimes].sort((a, b) => a.startSec - b.startSec);
+
+    let mainRowsHtml = '';
+    if (data.rows.length === 0) {
+        mainRowsHtml = `
+            <tr>
+                <td colspan="6" class="p-8 text-center text-slate-400 font-bold bg-slate-50">
+                    データがありません。右上の「📋 実績表コピペ取込」からスプレッドシートの表を貼り付けてください。
+                </td>
+            </tr>
+        `;
+    } else {
+        data.rows.forEach(r => {
+            const nineLaterSec = (typeof r.clockOutSec === 'number')
+                ? ((r.clockOutSec + 9 * 3600) % (24 * 3600))
+                : null;
+            const match = getCompatCourseMatch(nineLaterSec, sortedStartTimes);
+            let badgeCls = 'text-slate-400';
+            if (match.type === 'all_ok') {
+                badgeCls = 'bg-emerald-100 text-emerald-800 border border-emerald-300 px-2 py-0.5 rounded font-black';
+            } else if (match.type === 'partial') {
+                badgeCls = 'bg-amber-100 text-amber-900 border border-amber-300 px-2 py-0.5 rounded font-black';
+            } else if (match.type === 'ng') {
+                badgeCls = 'bg-rose-100 text-rose-800 border border-rose-300 px-2 py-0.5 rounded font-black';
+            }
+
+            mainRowsHtml += `
+                <tr class="border-b border-slate-200 hover:bg-slate-50">
+                    <td class="p-1.5 px-2.5 border-r border-slate-300 font-black text-slate-800 bg-slate-50/70">${r.courseName}</td>
+                    <td class="p-1.5 px-2.5 border-r border-slate-300 font-mono font-bold text-slate-700">${formatSecondsToHHMMSS(r.workAvgSec)}</td>
+                    <td class="p-1.5 px-2.5 border-r border-slate-300 font-mono font-bold text-slate-700">${formatSecondsToHHMMSS(r.restraintAvgSec)}</td>
+                    <td class="p-1.5 px-2.5 border-r border-slate-300 font-mono font-bold text-indigo-800">${formatSecondsToHHMMSS(r.clockOutSec)}</td>
+                    <td class="p-1.5 px-2.5 border-r border-slate-300 font-mono font-black text-violet-900">${formatSecondsToHHMMSS(nineLaterSec)}</td>
+                    <td class="p-1.5 px-2.5 text-center"><span class="${badgeCls}">${match.text}</span></td>
+                </tr>
+            `;
+        });
+    }
+
+    let startRowsHtml = sortedStartTimes.map(st => `
+        <tr class="border-b border-slate-200 hover:bg-slate-50">
+            <td class="p-1.5 px-2.5 border-r border-slate-300 font-black text-slate-800 bg-slate-50/70">${st.courseName}</td>
+            <td class="p-1.5 px-2.5 font-mono font-bold text-slate-700">${formatSecondsToHHMMSS(st.startSec)}</td>
+        </tr>
+    `).join('');
+
+    const periodTitle = data.periodLabel || '対応コース一覧（9時間インターバル判定）';
+
+    container.innerHTML = `
+        <div class="mb-2 flex items-center justify-between border-b-2 border-slate-800 pb-1">
+            <div class="text-sm font-black text-slate-900">${periodTitle}</div>
+            <div class="text-[11px] font-bold text-slate-500">基準インターバル: 9時間</div>
+        </div>
+        <div id="worktime-compat-scroll-wrapper" class="force-horizontal-scroll w-full flex-1 min-h-0 overflow-auto">
+            <div class="flex flex-col lg:flex-row items-start gap-4 compat-print-layout">
+                <table class="text-center border-collapse text-xs border border-slate-300 rounded-lg overflow-hidden compat-main-table flex-1 min-w-[520px]">
+                    <thead class="bg-slate-100 text-slate-700 border-b-2 border-slate-400 sticky top-0 z-10">
+                        <tr>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black">コース</th>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black">2,3便平均</th>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black">拘束平均</th>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black">退社平均</th>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black text-violet-900 bg-violet-50">9時間後</th>
+                            <th class="p-2 px-3 font-black text-emerald-900 bg-emerald-50">対応コース</th>
+                        </tr>
+                    </thead>
+                    <tbody>${mainRowsHtml}</tbody>
+                </table>
+
+                <table class="text-center border-collapse text-xs border border-slate-300 rounded-lg overflow-hidden compat-start-table shrink-0 min-w-[180px]">
+                    <thead class="bg-slate-100 text-slate-700 border-b-2 border-slate-400 sticky top-0 z-10">
+                        <tr>
+                            <th class="p-2 px-3 border-r border-slate-300 font-black">コース</th>
+                            <th class="p-2 px-3 font-black">出社時間</th>
+                        </tr>
+                    </thead>
+                    <tbody>${startRowsHtml}</tbody>
+                </table>
+            </div>
+        </div>
+    `;
+}
+
+function openCompatImportModal() {
+    const data = ensureCourseCompatData();
+    const periodEl = document.getElementById('compat-import-period-input');
+    const ta = document.getElementById('compat-import-textarea');
+    if (periodEl) periodEl.value = data.periodLabel || '';
+    if (ta) ta.value = '';
+    document.getElementById('compat-import-modal').classList.remove('hidden');
+}
+
+function closeCompatImportModal() {
+    document.getElementById('compat-import-modal').classList.add('hidden');
+}
+
+function executeCompatImport() {
+    const ta = document.getElementById('compat-import-textarea');
+    const periodEl = document.getElementById('compat-import-period-input');
+    const text = ta ? ta.value : '';
+    const lines = text.split(/\r?\n/);
+
+    const data = ensureCourseCompatData();
+    let detectedPeriod = (periodEl ? periodEl.value : '').trim();
+    const parsedRows = [];
+
+    lines.forEach(line => {
+        const cols = line.split('\t');
+        const c0 = (cols[0] || '').trim();
+        const c1 = (cols[1] || '').trim();
+        const c2 = (cols[2] || '').trim();
+        const c3 = (cols[3] || '').trim();
+
+        // 1行目のタイトル行（例: 202611/01〜11/30の実績の平均値）を自動認識
+        if (c0 && !c1 && !c2 && !c3 && (c0.includes('平均') || c0.includes('実績') || c0.includes('〜'))) {
+            if (!detectedPeriod) detectedPeriod = c0;
+            return;
+        }
+        // ヘッダー行スキップ
+        if (!c0 || c0 === 'コース' || c1.includes('平均')) return;
+
+        const workAvgSec = parseTimeToSeconds(c1);
+        const restraintAvgSec = parseTimeToSeconds(c2);
+        const clockOutSec = parseTimeToSeconds(c3);
+        if (workAvgSec === undefined && restraintAvgSec === undefined && clockOutSec === undefined) return;
+
+        parsedRows.push({
+            courseName: c0,
+            workAvgSec: workAvgSec === undefined ? null : workAvgSec,
+            restraintAvgSec: restraintAvgSec === undefined ? null : restraintAvgSec,
+            clockOutSec: clockOutSec === undefined ? null : clockOutSec
+        });
+    });
+
+    if (parsedRows.length === 0) {
+        showMessageModal("取り込めるコース行が見つかりませんでした。「コース / 2,3便平均 / 拘束平均 / 退社平均」の形式で貼り付けてください。");
+        return;
+    }
+
+    data.periodLabel = detectedPeriod;
+    data.rows = parsedRows;
+
+    closeCompatImportModal();
+    saveData();
+    renderWorkTimeCompatPage();
+    if (typeof saveMasterToCloud === 'function') saveMasterToCloud(true);
+}
+
+function openCompatStartTimeModal() {
+    const ta = document.getElementById('compat-starttime-paste-textarea');
+    if (ta) ta.value = '';
+    renderCompatStartTimeTable();
+    document.getElementById('compat-starttime-modal').classList.remove('hidden');
+}
+
+function closeCompatStartTimeModal() {
+    document.getElementById('compat-starttime-modal').classList.add('hidden');
+}
+
+function renderCompatStartTimeTable() {
+    const tbody = document.getElementById('compat-starttime-table-body');
+    if (!tbody) return;
+    const data = ensureCourseCompatData();
+    tbody.innerHTML = data.startTimes.map((st, idx) => `
+        <tr class="border-b border-slate-200">
+            <td class="p-1.5"><input type="text" data-st-field="name" value="${st.courseName}" class="w-20 p-1 border border-slate-300 rounded text-center text-xs font-bold"></td>
+            <td class="p-1.5"><input type="text" data-st-field="time" value="${formatSecondsToHHMMSS(st.startSec)}" class="w-24 p-1 border border-slate-300 rounded text-center text-xs font-mono font-bold"></td>
+            <td class="p-1.5"><button type="button" onclick="this.closest('tr').remove()" class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-[11px] font-bold">削除</button></td>
+        </tr>
+    `).join('');
+}
+
+function addCompatStartTimeRow() {
+    const tbody = document.getElementById('compat-starttime-table-body');
+    if (!tbody) return;
+    const tr = document.createElement('tr');
+    tr.className = 'border-b border-slate-200';
+    tr.innerHTML = `
+        <td class="p-1.5"><input type="text" data-st-field="name" value="" placeholder="A" class="w-20 p-1 border border-slate-300 rounded text-center text-xs font-bold"></td>
+        <td class="p-1.5"><input type="text" data-st-field="time" value="" placeholder="2:40:00" class="w-24 p-1 border border-slate-300 rounded text-center text-xs font-mono font-bold"></td>
+        <td class="p-1.5"><button type="button" onclick="this.closest('tr').remove()" class="px-2 py-0.5 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-[11px] font-bold">削除</button></td>
+    `;
+    tbody.appendChild(tr);
+}
+
+function applyCompatStartTimePaste() {
+    const ta = document.getElementById('compat-starttime-paste-textarea');
+    const text = ta ? ta.value : '';
+    const lines = text.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    if (lines.length === 0) return;
+
+    const list = [];
+    lines.forEach(line => {
+        const cols = line.includes('\t') ? line.split('\t') : line.split(',');
+        if (cols.length < 2) return;
+        const name = (cols[0] || '').trim();
+        if (!name || name === 'コース') return;
+        const sec = parseTimeToSeconds(cols[1]);
+        if (typeof sec === 'number') {
+            list.push({ courseName: name, startSec: sec });
+        }
+    });
+
+    if (list.length === 0) {
+        showMessageModal("有効な「コース / 出社時間」データを読み取れませんでした。");
+        return;
+    }
+
+    const data = ensureCourseCompatData();
+    data.startTimes = list;
+    renderCompatStartTimeTable();
+    saveData();
+    renderWorkTimeCompatPage();
+    if (typeof saveMasterToCloud === 'function') saveMasterToCloud(true);
+}
+
+function saveCompatStartTimeInputs() {
+    const rows = document.querySelectorAll('#compat-starttime-table-body tr');
+    const list = [];
+    for (const tr of rows) {
+        const name = (tr.querySelector('input[data-st-field="name"]')?.value || '').trim();
+        const timeStr = (tr.querySelector('input[data-st-field="time"]')?.value || '').trim();
+        if (!name && !timeStr) continue;
+        const sec = parseTimeToSeconds(timeStr);
+        if (!name || typeof sec !== 'number') {
+            showMessageModal(`コース「${name || '空欄'}」の出社時間「${timeStr}」が正しくありません。`);
+            return;
+        }
+        list.push({ courseName: name, startSec: sec });
+    }
+    const data = ensureCourseCompatData();
+    data.startTimes = list;
+    closeCompatStartTimeModal();
+    saveData();
+    renderWorkTimeCompatPage();
+    if (typeof saveMasterToCloud === 'function') saveMasterToCloud(true);
+}
+
+function executeWorkTimeCompatPrint() {
+    document.body.classList.remove('printing-mode-5');
+    const tab5Style = document.getElementById('tab5-print-style-tag');
+    if (tab5Style) tab5Style.remove();
+
+    document.body.classList.add('printing-mode-6', 'printing-mode-6-compat');
+
+    let printStyle = document.getElementById('tab6-compat-print-style-tag');
+    if (!printStyle) {
+        printStyle = document.createElement('style');
+        printStyle.id = 'tab6-compat-print-style-tag';
+        printStyle.textContent = `
+            @page {
+                size: A4 portrait !important;
+                margin: 8mm 6mm !important;
+            }
+            @media print {
+                body.printing-mode-6 #view-mode-4,
+                body.printing-mode-6 #view-mode-5 {
+                    display: none !important;
+                }
+            }
+        `;
+        document.head.appendChild(printStyle);
+    }
+
+    const cleanup = () => {
+        document.body.classList.remove('printing-mode-6', 'printing-mode-6-compat');
+        const st = document.getElementById('tab6-compat-print-style-tag');
         if (st) st.remove();
         window.removeEventListener('afterprint', cleanup);
     };

@@ -209,6 +209,7 @@ function listenToMasterConfig() {
             if (data.courseHistoryBase) state.courseHistoryBase = data.courseHistoryBase;
             if (data.courseHistoryAlertDays !== undefined) state.courseHistoryAlertDays = data.courseHistoryAlertDays;
             if (data.courseHistoryAlertColor) state.courseHistoryAlertColor = data.courseHistoryAlertColor;
+            if (data.courseCompatData) state.courseCompatData = data.courseCompatData;
             renderAll(false);
             isSyncingFromCloud = false;
         } else {
@@ -287,6 +288,7 @@ async function saveMasterToCloud(isSilent = false) {
             courseHistoryBase: state.courseHistoryBase || { baseDate: '2026-10-15', records: {} },
             courseHistoryAlertDays: state.courseHistoryAlertDays !== undefined ? state.courseHistoryAlertDays : 20,
             courseHistoryAlertColor: state.courseHistoryAlertColor || '#fef08a',
+            courseCompatData: state.courseCompatData || { periodLabel: '', rows: [], startTimes: [] },
             updatedAt: new Date().toISOString()
         }, { merge: true });
         

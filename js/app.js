@@ -149,6 +149,18 @@ window.setWorkTimeSummarySort = setWorkTimeSummarySort;
 window.resetWorkTimeSummarySort = resetWorkTimeSummarySort;
 window.renderWorkTimeSummaryPage = renderWorkTimeSummaryPage;
 window.executeWorkTimeSummaryPrint = executeWorkTimeSummaryPrint;
+window.toggleWorkTimeCompatView = toggleWorkTimeCompatView;
+window.renderWorkTimeCompatPage = renderWorkTimeCompatPage;
+window.openCompatImportModal = openCompatImportModal;
+window.closeCompatImportModal = closeCompatImportModal;
+window.executeCompatImport = executeCompatImport;
+window.openCompatStartTimeModal = openCompatStartTimeModal;
+window.closeCompatStartTimeModal = closeCompatStartTimeModal;
+window.addCompatStartTimeRow = addCompatStartTimeRow;
+window.applyCompatStartTimePaste = applyCompatStartTimePaste;
+window.saveCompatStartTimeInputs = saveCompatStartTimeInputs;
+window.executeWorkTimeCompatPrint = executeWorkTimeCompatPrint;
+window.getCompatCourseLabelForName = getCompatCourseLabelForName;
 
 window.onload = function() {
     loadData();

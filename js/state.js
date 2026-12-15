@@ -79,6 +79,26 @@ let state = {
     dailyEvents: {},
     actualWorkTimes: {},
     workTimeSplitMode: 'sum',
+    courseCompatData: {
+        periodLabel: '',
+        rows: [],
+        startTimes: [
+            { courseName: 'K', startSec: 2 * 3600 + 30 * 60 },
+            { courseName: 'A', startSec: 2 * 3600 + 40 * 60 },
+            { courseName: 'B', startSec: 2 * 3600 + 40 * 60 },
+            { courseName: 'C', startSec: 2 * 3600 + 45 * 60 },
+            { courseName: 'D', startSec: 3 * 3600 + 10 * 60 },
+            { courseName: 'E', startSec: 3 * 3600 + 10 * 60 },
+            { courseName: '①a', startSec: 3 * 3600 + 15 * 60 },
+            { courseName: '①b', startSec: 3 * 3600 + 15 * 60 },
+            { courseName: 'F', startSec: 3 * 3600 + 45 * 60 },
+            { courseName: 'G', startSec: 3 * 3600 + 45 * 60 },
+            { courseName: 'H', startSec: 4 * 3600 + 5 * 60 },
+            { courseName: 'I', startSec: 4 * 3600 + 15 * 60 },
+            { courseName: '①c', startSec: 4 * 3600 + 30 * 60 },
+            { courseName: 'J', startSec: 4 * 3600 + 40 * 60 }
+        ]
+    },
     selectedStamp: '休',
     tab1Mode: 'normal',
     tab2Mode: 'normal',
@@ -160,6 +180,9 @@ function loadData() {
             if (!state.dailyEvents) state.dailyEvents = {};
             if (!state.actualWorkTimes) state.actualWorkTimes = {};
             if (!state.workTimeSplitMode) state.workTimeSplitMode = 'sum';
+            if (!state.courseCompatData) {
+                state.courseCompatData = { periodLabel: '', rows: [], startTimes: [] };
+            }
             if (!state.courses || state.courses.length === 0) {
                 initDefaultCourses();
             }
@@ -615,6 +638,9 @@ function importData(event) {
             if (!state.dailyEvents) state.dailyEvents = {};
             if (!state.actualWorkTimes) state.actualWorkTimes = {};
             if (!state.workTimeSplitMode) state.workTimeSplitMode = 'sum';
+            if (!state.courseCompatData) {
+                state.courseCompatData = { periodLabel: '', rows: [], startTimes: [] };
+            }
             currentFileHandle = null;
             updateFileStatusUI();
             renderAll();

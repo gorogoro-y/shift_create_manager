@@ -336,6 +336,10 @@ function onCourseHistoryPrintRowHeightChange(val) {
 function openCourseHistoryImportModal() {
     const textarea = document.getElementById('course-history-import-textarea');
     if (textarea) textarea.value = '';
+    const baseDateInput = document.getElementById('history-base-date-input');
+    if (baseDateInput) {
+        baseDateInput.value = state.courseHistoryBase?.baseDate || '2026-10-15';
+    }
     const modal = document.getElementById('course-history-import-modal');
     if (modal) modal.classList.remove('hidden');
 }
@@ -393,8 +397,12 @@ function saveCourseHistoryImport() {
         return;
     }
 
+    const baseDateInput = document.getElementById('history-base-date-input');
+    const selectedBaseDate = (baseDateInput && baseDateInput.value) ? baseDateInput.value : (state.courseHistoryBase?.baseDate || '2026-10-15');
     if (!state.courseHistoryBase) {
-        state.courseHistoryBase = { baseDate: '2026-10-15', records: {} };
+        state.courseHistoryBase = { baseDate: selectedBaseDate, records: {} };
+    } else {
+        state.courseHistoryBase.baseDate = selectedBaseDate;
     }
     if (!state.courseHistoryBase.records) {
         state.courseHistoryBase.records = {};

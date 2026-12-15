@@ -368,7 +368,9 @@ table:not(.print-roster-table) thead th {
     body.printing-mode-6 #view-mode-6,
     body.printing-mode-6 #view-mode-6 > div:not(.no-print),
     body.printing-mode-6 #worktime-summary-container,
-    body.printing-mode-6 #worktime-summary-scroll-wrapper {
+    body.printing-mode-6 #worktime-summary-scroll-wrapper,
+    body.printing-mode-6 #worktime-compat-container,
+    body.printing-mode-6 #worktime-compat-scroll-wrapper {
         max-height: none !important;
         height: auto !important;
         overflow: visible !important;
@@ -380,8 +382,35 @@ table:not(.print-roster-table) thead th {
     }
     body.printing-mode-6 #worktime-matrix-toolbar,
     body.printing-mode-6 #worktime-summary-toolbar,
+    body.printing-mode-6 #worktime-compat-toolbar,
     body.printing-mode-6 #worktime-table-container {
         display: none !important;
+    }
+    body.printing-mode-6.printing-mode-6-compat #worktime-summary-container {
+        display: none !important;
+    }
+    body.printing-mode-6:not(.printing-mode-6-compat) #worktime-compat-container {
+        display: none !important;
+    }
+    body.printing-mode-6 .compat-print-layout {
+        display: flex !important;
+        align-items: flex-start !important;
+        gap: 10px !important;
+        width: 99.5% !important;
+        margin: 0 auto !important;
+    }
+    body.printing-mode-6 .compat-main-table,
+    body.printing-mode-6 .compat-start-table {
+        border-collapse: collapse !important;
+        font-size: 8.5pt !important;
+        line-height: 1.2 !important;
+    }
+    body.printing-mode-6 .compat-main-table th,
+    body.printing-mode-6 .compat-main-table td,
+    body.printing-mode-6 .compat-start-table th,
+    body.printing-mode-6 .compat-start-table td {
+        padding: 2px 5px !important;
+        border: 1px solid #475569 !important;
     }
     body.printing-mode-6 .worktime-summary-table {
         width: 99.5% !important;
@@ -409,22 +438,22 @@ table:not(.print-roster-table) thead th {
         width: 4% !important;
     }
     body.printing-mode-6 .worktime-summary-table .wt-col-name {
-        width: 13% !important;
-    }
-    body.printing-mode-6 .worktime-summary-table .wt-col-days {
-        width: 7% !important;
-    }
-    body.printing-mode-6 .worktime-summary-table .wt-col-avg {
         width: 12% !important;
     }
+    body.printing-mode-6 .worktime-summary-table .wt-col-days {
+        width: 6.5% !important;
+    }
+    body.printing-mode-6 .worktime-summary-table .wt-col-avg {
+        width: 11.5% !important;
+    }
     body.printing-mode-6 .worktime-summary-table .wt-col-fwork {
-        width: 15% !important;
+        width: 14% !important;
     }
     body.printing-mode-6 .worktime-summary-table .wt-col-frestraint {
-        width: 17% !important;
+        width: 16% !important;
     }
     body.printing-mode-6 .worktime-summary-table .wt-col-ratio {
-        width: 10% !important;
+        width: 9% !important;
     }
 }
 

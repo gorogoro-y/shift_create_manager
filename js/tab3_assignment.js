@@ -591,11 +591,11 @@ function renderCollapsedCell(memberId, dayInfo) {
                 const s1 = r1.isRecent ? `background-color: ${recentColor}; color: #000000; font-weight: 900; padding: 0.5px 2px; border-radius: 2px;` : '';
                 const s2 = r2.isRecent ? `background-color: ${recentColor}; color: #000000; font-weight: 900; padding: 0.5px 2px; border-radius: 2px;` : '';
 
-                const t1 = c1 ? `${c1}${r1.days !== null ? ` (${r1.days}日ぶり)` : ''}` : '未定';
-                const t2 = c2 ? `${c2}${r2.days !== null ? ` (${r2.days}日ぶり)` : ''}` : '未定';
+                const compat1 = c1 && typeof getCompatCourseLabelForName === 'function' ? getCompatCourseLabelForName(c1) : null;
+                const compat2 = c2 && typeof getCompatCourseLabelForName === 'function' ? getCompatCourseLabelForName(c2) : null;
 
                 courseBadgeHtml = `
-                    <span class="w-full text-center text-[9px] font-black bg-slate-900/90 text-white py-0.5 rounded leading-tight shadow-2xs truncate flex items-center justify-center gap-0.5" title="前半: ${t1} / 後半: ${t2}">
+                    <span class="w-full text-center text-[9px] font-black bg-slate-900/90 text-white py-0.5 rounded leading-tight shadow-2xs truncate flex items-center justify-center gap-0.5" title="前半対応: ${compat1 || '未設定'} / 後半対応: ${compat2 || '未設定'}">
                         ${isTrainee ? '<span class="text-[8px] text-amber-300">🎓</span>' : ''}
                         <span style="${s1}">${c1 || 'ー'}</span>/<span style="${s2}">${c2 || 'ー'}</span>
                     </span>
@@ -608,11 +608,11 @@ function renderCollapsedCell(memberId, dayInfo) {
             if (c) {
                 courseText = c;
                 const r = isCourseRecentRun(memberId, ca.courseId, dayInfo.dateStr);
+                const compatLabel = typeof getCompatCourseLabelForName === 'function' ? getCompatCourseLabelForName(c) : null;
                 let bStyle = 'background-color: #0f172a; color: #ffffff;';
-                let bTitle = `割当コース: ${c}`;
+                const bTitle = `翌日対応コース: ${compatLabel || '未設定'}`;
                 if (r.isRecent) {
                     bStyle = `background-color: ${recentColor}; color: #000000; font-weight: 900;`;
-                    bTitle = `割当コース: ${c} (${r.days}日ぶり)`;
                 }
 
                 courseBadgeHtml = `
