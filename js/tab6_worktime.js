@@ -171,6 +171,10 @@ function setWorkTimeSplitMode(mode) {
 }
 
 function renderWorkTimeTab() {
+    const mobileView = document.getElementById('mobile-labor-view');
+    if (mobileView && !mobileView.classList.contains('hidden')) {
+        renderMobileLaborView();
+    }
     if (workTimeViewMode === 'summary') {
         renderWorkTimeSummaryPage();
         return;
@@ -774,17 +778,8 @@ function formatPctLabel(pct) {
     return Number.isInteger(pct) ? `${pct}%` : `${pct.toFixed(1)}%`;
 }
 
-function renderWorkTimeSummaryPage() {
-    const container = document.getElementById('worktime-summary-container');
-    if (!container) return;
-
-    const prevScroll = container.querySelector('#worktime-summary-scroll-wrapper');
-    const prevScrollTop = prevScroll ? prevScroll.scrollTop : 0;
-
+function buildWorkTimeSummaryData(query = '', sortObj = { key: 'default', dir: 'desc' }) {
     const days = getMonthDays();
-    const searchEl = document.getElementById('worktime-summary-search-input');
-    const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
-
     const targetMembers = getActiveMembersForCurrentMonth().filter(m => {
         const role = typeof getMemberRole === 'function' ? getMemberRole(m) : (m.role || 'normal');
         if (role === 'training_only' || role === 'standby') return false;
@@ -826,8 +821,7 @@ function renderWorkTimeSummaryPage() {
         };
     });
 
-    // ソート適用
-    const { key, dir } = workTimeSummarySort;
+    const { key, dir } = sortObj;
     if (key !== 'default') {
         const mul = (dir === 'asc') ? 1 : -1;
         rows.sort((a, b) => {
@@ -854,7 +848,6 @@ function renderWorkTimeSummaryPage() {
         });
     }
 
-    // サマリーカード用全体集計
     const validDailyAvgWork = rows.map(r => r.avgWorkSec).filter(v => v !== null);
     const validDailyAvgRestraint = rows.map(r => r.avgRestraintSec).filter(v => v !== null);
     const overallDailyAvgWork = validDailyAvgWork.length > 0
@@ -879,6 +872,40 @@ function renderWorkTimeSummaryPage() {
     const avgHolidayDays = rows.length > 0
         ? (rows.reduce((s, r) => s + r.holidayDays, 0) / rows.length).toFixed(1)
         : '0';
+
+    return {
+        rows,
+        shiftTypes,
+        overallDailyAvgWork,
+        overallDailyAvgRestraint,
+        overallAvgWorkForecast,
+        overallAvgRestraintForecast,
+        overCount,
+        avgWorkDays,
+        avgHolidayDays
+    };
+}
+
+function renderWorkTimeSummaryPage() {
+    const container = document.getElementById('worktime-summary-container');
+    if (!container) return;
+
+    const prevScroll = container.querySelector('#worktime-summary-scroll-wrapper');
+    const prevScrollTop = prevScroll ? prevScroll.scrollTop : 0;
+
+    const searchEl = document.getElementById('worktime-summary-search-input');
+    const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+    const {
+        rows,
+        shiftTypes,
+        overallDailyAvgWork,
+        overallDailyAvgRestraint,
+        overallAvgWorkForecast,
+        overallAvgRestraintForecast,
+        overCount,
+        avgWorkDays,
+        avgHolidayDays
+    } = buildWorkTimeSummaryData(query, workTimeSummarySort);
 
     const sortArrow = (colKey) => {
         if (workTimeSummarySort.key !== colKey) {
@@ -1372,4 +1399,162 @@ function executeWorkTimeCompatPrint() {
     setTimeout(() => {
         window.print();
     }, 50);
+}
+
+// ==========================================
+// スマホ専用 労働管理閲覧ページ
+// ==========================================
+
+function openMobileLaborView() {
+    const header = document.querySelector('header');
+    const main = document.getElementById('main-container');
+    const mobileView = document.getElementById('mobile-labor-view');
+    if (header) header.classList.add('hidden');
+    if (main) main.classList.add('hidden');
+    if (mobileView) mobileView.classList.remove('hidden');
+    document.body.classList.remove('app-viewport-locked');
+
+    // 動的にシフト種別の並び替えオプションを補完
+    const sortSelect = document.getElementById('mobile-labor-sort-select');
+    if (sortSelect) {
+        Array.from(sortSelect.querySelectorAll('option[data-shift-sort="1"]')).forEach(opt => opt.remove());
+        (state.shiftTypes || []).forEach(st => {
+            const opt = document.createElement('option');
+            opt.value = `shift_${st.id}:desc`;
+            opt.textContent = `${st.name}比率（高い順）`;
+            opt.dataset.shiftSort = '1';
+            sortSelect.appendChild(opt);
+        });
+    }
+
+    renderMobileLaborView();
+}
+
+function closeMobileLaborView() {
+    const header = document.querySelector('header');
+    const main = document.getElementById('main-container');
+    const mobileView = document.getElementById('mobile-labor-view');
+    if (header) header.classList.remove('hidden');
+    if (main) main.classList.remove('hidden');
+    if (mobileView) mobileView.classList.add('hidden');
+    if (typeof updateViewportLock === 'function') {
+        updateViewportLock(state.activeTab || 1);
+    }
+}
+
+function renderMobileLaborView() {
+    const mobileView = document.getElementById('mobile-labor-view');
+    if (!mobileView || mobileView.classList.contains('hidden')) return;
+
+    const monthDisp = document.getElementById('mobile-labor-month-display');
+    if (monthDisp) {
+        monthDisp.innerText = `${state.currentYear}年 ${state.currentMonth}月`;
+    }
+
+    const searchEl = document.getElementById('mobile-labor-search-input');
+    const query = (searchEl ? searchEl.value : '').trim().toLowerCase();
+
+    const sortVal = document.getElementById('mobile-labor-sort-select')?.value || 'default:desc';
+    const [sortKey, sortDir] = sortVal.split(':');
+
+    const {
+        rows,
+        shiftTypes,
+        overallDailyAvgWork,
+        overallDailyAvgRestraint,
+        overallAvgWorkForecast,
+        overallAvgRestraintForecast,
+        overCount,
+        avgWorkDays,
+        avgHolidayDays
+    } = buildWorkTimeSummaryData(query, { key: sortKey || 'default', dir: sortDir || 'desc' });
+
+    const summaryCardsEl = document.getElementById('mobile-labor-summary-cards');
+    if (summaryCardsEl) {
+        summaryCardsEl.innerHTML = `
+            <div class="bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-2xs">
+                <div class="text-[10px] font-bold text-slate-500">対象スタッフ</div>
+                <div class="text-sm font-black text-slate-800">${rows.length}名 <span class="text-[10px] font-bold text-slate-500">(稼働${avgWorkDays}/休${avgHolidayDays}日)</span></div>
+            </div>
+            <div class="${overCount > 0 ? 'bg-rose-50 border-rose-300' : 'bg-emerald-50 border-emerald-200'} border rounded-xl px-3 py-2 shadow-2xs">
+                <div class="text-[10px] font-bold ${overCount > 0 ? 'text-rose-700' : 'text-emerald-700'}">284時間超過</div>
+                <div class="text-sm font-black ${overCount > 0 ? 'text-rose-700' : 'text-emerald-800'}">${overCount}名</div>
+            </div>
+            <div class="bg-sky-50 border border-sky-200 rounded-xl px-3 py-2 shadow-2xs">
+                <div class="text-[10px] font-bold text-sky-800">1日平均 (労働 / 拘束)</div>
+                <div class="text-xs font-black text-sky-950 font-mono">${formatSecondsToHHMMSS(overallDailyAvgWork)} / ${formatSecondsToHHMMSS(overallDailyAvgRestraint)}</div>
+            </div>
+            <div class="bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2 shadow-2xs">
+                <div class="text-[10px] font-bold text-indigo-800">予測計平均 (労働 / 拘束)</div>
+                <div class="text-xs font-black text-indigo-950 font-mono">${formatSecondsToHHMMSS(overallAvgWorkForecast)} / ${formatSecondsToHHMMSS(overallAvgRestraintForecast)}</div>
+            </div>
+        `;
+    }
+
+    const cardsEl = document.getElementById('mobile-labor-cards-container');
+    if (!cardsEl) return;
+
+    if (rows.length === 0) {
+        cardsEl.innerHTML = `
+            <div class="bg-white rounded-xl p-8 text-center text-slate-400 font-bold text-xs border border-slate-200">
+                該当するスタッフがいません。
+            </div>
+        `;
+        return;
+    }
+
+    cardsEl.innerHTML = rows.map((r, idx) => {
+        const m = r.member;
+        const cardBorder = r.isOverRestraint ? 'border-rose-300 bg-rose-50/40' : 'border-slate-200 bg-white';
+        const nameCls = r.isOverRestraint ? 'text-rose-700' : 'text-slate-900';
+        const restraintBoxCls = r.isOverRestraint
+            ? 'bg-rose-100 border-rose-300 text-rose-700'
+            : 'bg-amber-50/70 border-amber-200 text-amber-950';
+
+        const shiftBadges = shiftTypes.map(st => {
+            const pct = r.shiftPcts[st.id];
+            const cnt = r.shiftCounts[st.id] || 0;
+            const isOver55 = pct !== null && pct > 55;
+            return `
+                <span class="inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11px] ${isOver55 ? 'bg-amber-100 border-amber-400 text-amber-950 font-black' : 'bg-slate-50 border-slate-200 text-slate-700 font-bold'}">
+                    <span class="w-2 h-2 rounded-full shrink-0" style="background-color:${st.color}"></span>
+                    <span>${st.shortName}: ${formatPctLabel(pct)}</span>
+                    <span class="text-[10px] opacity-70">(${cnt}日)</span>
+                </span>
+            `;
+        }).join('');
+
+        return `
+            <div class="rounded-xl p-3 border shadow-2xs space-y-2 ${cardBorder}">
+                <div class="flex items-center justify-between gap-2">
+                    <div class="flex items-center gap-2 min-w-0">
+                        <span class="text-[11px] font-bold text-slate-400 w-5 shrink-0">${idx + 1}.</span>
+                        <span class="text-sm font-black truncate ${nameCls}">${m.name}</span>
+                        ${r.isOverRestraint ? '<span class="px-1.5 py-0.5 rounded bg-rose-600 text-white text-[9px] font-black shrink-0">284h超</span>' : ''}
+                    </div>
+                    <div class="text-[11px] font-bold shrink-0 flex items-center gap-1.5">
+                        <span class="text-slate-700 bg-slate-100 px-1.5 py-0.5 rounded">稼働 ${r.workDays}日</span>
+                        <span class="text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">休 ${r.holidayDays}日</span>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <div class="bg-indigo-50/70 border border-indigo-200 rounded-lg px-2.5 py-1.5">
+                        <div class="text-[10px] font-bold text-indigo-700">予測労働時間計 <span class="font-normal text-slate-500">(実${r.actualDayCount}/予${r.predDayCount})</span></div>
+                        <div class="text-sm font-black text-indigo-950 font-mono">${formatSecondsToHHMMSS(r.forecastWorkSec)}</div>
+                        <div class="text-[10px] text-slate-600 font-mono">1日平均 ${formatSecondsToHHMMSS(r.avgWorkSec)}</div>
+                    </div>
+                    <div class="border rounded-lg px-2.5 py-1.5 ${restraintBoxCls}">
+                        <div class="text-[10px] font-bold">予測拘束時間計</div>
+                        <div class="text-sm font-black font-mono">${formatSecondsToHHMMSS(r.forecastRestraintSec)}</div>
+                        <div class="text-[10px] opacity-80 font-mono">1日平均 ${formatSecondsToHHMMSS(r.avgRestraintSec)}</div>
+                    </div>
+                </div>
+
+                <div class="flex items-center gap-1.5 flex-wrap pt-0.5">
+                    ${shiftBadges}
+                </div>
+            </div>
+        `;
+    }).join('');
 }

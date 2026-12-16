@@ -92,6 +92,9 @@
                 <button id="tab-btn-settings" onclick="switchTab('settings')" class="ml-auto px-3 sm:px-4 py-2 rounded-lg text-slate-600 hover:text-slate-900 transition font-bold flex items-center gap-1.5 border border-slate-200 bg-white/70 hover:bg-white shadow-2xs" title="各種マスター・スタッフ・コースの設定">
                     <span>⚙️</span><span>設定</span>
                 </button>
+                <button id="tab-btn-mobile-labor" onclick="openMobileLaborView()" class="px-3 sm:px-4 py-2 rounded-lg text-white bg-indigo-600 hover:bg-indigo-700 shadow-xs transition font-bold flex items-center gap-1.5" title="スマホ向けの労働管理閲覧ページを開きます">
+                    <span>📱</span><span>スマホ閲覧</span>
+                </button>
             </div>
         </div>
 
@@ -846,6 +849,50 @@
         </div>
     </main>
 
+    <!-- スマホ専用 労働管理閲覧ページ -->
+    <div id="mobile-labor-view" class="hidden min-h-screen bg-slate-100 flex flex-col">
+        <div class="sticky top-0 z-30 bg-slate-900 text-white shadow-md px-3 py-2.5 flex items-center justify-between gap-2">
+            <button type="button" onclick="closeMobileLaborView()" class="px-2.5 py-1.5 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-xs font-bold flex items-center gap-1 shrink-0">
+                <span>◀</span><span>通常画面</span>
+            </button>
+            <div class="flex items-center gap-1.5">
+                <button type="button" onclick="changeMonth(-1)" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs font-bold border border-slate-700">◀</button>
+                <span id="mobile-labor-month-display" class="text-sm font-black min-w-[92px] text-center">2026年 12月</span>
+                <button type="button" onclick="changeMonth(1)" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 rounded text-xs font-bold border border-slate-700">▶</button>
+            </div>
+            <button type="button" onclick="showAuthLockOverlay()" class="px-2 py-1 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-lg text-[11px] font-bold text-slate-200 shrink-0" title="ログイン・同期">
+                ☁️
+            </button>
+        </div>
+
+        <div class="p-3 space-y-3 max-w-2xl w-full mx-auto flex-1">
+            <div id="mobile-labor-summary-cards" class="grid grid-cols-2 gap-2"></div>
+
+            <div class="bg-white rounded-xl p-2.5 shadow-sm border border-slate-200 flex flex-col sm:flex-row gap-2">
+                <div class="flex items-center gap-1.5 flex-1">
+                    <span class="text-xs font-bold text-slate-500 shrink-0">🔍</span>
+                    <input type="text" id="mobile-labor-search-input" oninput="renderMobileLaborView()" placeholder="スタッフ名で検索..." class="w-full p-1.5 px-2.5 border border-slate-300 rounded-lg text-xs font-bold bg-slate-50 focus:bg-white outline-none focus:ring-1 focus:ring-indigo-500">
+                </div>
+                <div class="flex items-center gap-1.5">
+                    <span class="text-xs font-bold text-slate-500 shrink-0">↕️</span>
+                    <select id="mobile-labor-sort-select" onchange="renderMobileLaborView()" class="w-full sm:w-auto p-1.5 px-2 border border-slate-300 rounded-lg text-xs font-bold bg-white text-slate-800 outline-none focus:ring-1 focus:ring-indigo-500">
+                        <option value="default:desc">マスター順</option>
+                        <option value="forecastRestraintSec:desc">予測拘束時間計（高い順）</option>
+                        <option value="forecastRestraintSec:asc">予測拘束時間計（低い順）</option>
+                        <option value="forecastWorkSec:desc">予測労働時間計（高い順）</option>
+                        <option value="forecastWorkSec:asc">予測労働時間計（低い順）</option>
+                        <option value="avgRestraintSec:desc">1日平均拘束（長い順）</option>
+                        <option value="avgWorkSec:desc">1日平均労働（長い順）</option>
+                        <option value="workDays:desc">稼働日数（多い順）</option>
+                        <option value="holidayDays:desc">休日数（多い順）</option>
+                    </select>
+                </div>
+            </div>
+
+            <div id="mobile-labor-cards-container" class="space-y-2.5 pb-6"></div>
+        </div>
+    </div>
+
     <!-- コース追加・編集モーダル -->
     <div id="course-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
@@ -1572,7 +1619,7 @@
     <script src="js/tab4_print.js?v=20261211"></script>
     <script src="js/tab4_settings.js?v=20261211"></script>
     <script src="js/tab5_history.js?v=20261211"></script>
-    <script src="js/tab6_worktime.js?v=20261211"></script>
-    <script src="js/app.js?v=20261211"></script>
+    <script src="js/tab6_worktime.js?v=20261217"></script>
+    <script src="js/app.js?v=20261217"></script>
 </body>
 </html>

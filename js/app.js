@@ -161,6 +161,9 @@ window.applyCompatStartTimePaste = applyCompatStartTimePaste;
 window.saveCompatStartTimeInputs = saveCompatStartTimeInputs;
 window.executeWorkTimeCompatPrint = executeWorkTimeCompatPrint;
 window.getCompatCourseLabelForName = getCompatCourseLabelForName;
+window.openMobileLaborView = openMobileLaborView;
+window.closeMobileLaborView = closeMobileLaborView;
+window.renderMobileLaborView = renderMobileLaborView;
 
 window.onload = function() {
     loadData();
