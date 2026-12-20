@@ -349,6 +349,9 @@ function updateViewportLock(tabNum) {
 
 function switchTab(tabNum) {
     document.body.classList.remove('printing-mode-5', 'printing-mode-6');
+    if (tabNum === 1 && typeof lockTab1 === 'function') {
+        lockTab1();
+    }
     state.activeTab = tabNum;
     updateViewportLock(tabNum);
     const tabKeys = [1, 2, 3, 4, 5, 6, 'settings'];
@@ -467,16 +470,26 @@ function getCourseAssignment(memberId, dateStr) {
             isSplit: false,
             courseId: '',
             isTrainee: false,
-            firstHalf: { courseId: '', isTrainee: false },
-            secondHalf: { courseId: '', isTrainee: false }
+            isLocked: false,
+            firstHalf: { courseId: '', isTrainee: false, isLocked: false },
+            secondHalf: { courseId: '', isTrainee: false, isLocked: false }
         };
     }
     return {
         isSplit: !!raw.isSplit,
         courseId: raw.courseId || '',
         isTrainee: !!raw.isTrainee,
-        firstHalf: raw.firstHalf || { courseId: '', isTrainee: false },
-        secondHalf: raw.secondHalf || { courseId: '', isTrainee: false }
+        isLocked: !!raw.isLocked,
+        firstHalf: {
+            courseId: raw.firstHalf?.courseId || '',
+            isTrainee: !!raw.firstHalf?.isTrainee,
+            isLocked: !!raw.firstHalf?.isLocked
+        },
+        secondHalf: {
+            courseId: raw.secondHalf?.courseId || '',
+            isTrainee: !!raw.secondHalf?.isTrainee,
+            isLocked: !!raw.secondHalf?.isLocked
+        }
     };
 }
 

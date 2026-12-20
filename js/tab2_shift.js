@@ -144,9 +144,20 @@ function toggleShiftStamp(memberId, dateStr) {
 
     if (tool.category === 'pin') {
         cell.isPinned = !cell.isPinned;
-        state.schedule[key] = cell;
-        renderAll();
-        syncSingleCellToCloud(key, cell);
+        if (!cell.shiftId && !cell.colorId && !cell.isPinned) {
+            delete state.schedule[key];
+            renderAll();
+            syncSingleCellToCloud(key, null);
+        } else {
+            state.schedule[key] = cell;
+            renderAll();
+            syncSingleCellToCloud(key, cell);
+        }
+        return;
+    }
+
+    if (cell.isPinned) {
+        showMessageModal("📌 ピン留め保護中のため変更・削除できません。編集する場合は「📌 ピン留めモード」で解除してください。");
         return;
     }
 

@@ -64,6 +64,8 @@ window.deleteHolidayType = deleteHolidayType;
 window.renderHolidayStampsBar = renderHolidayStampsBar;
 window.getPreviousMonthConsecutiveWorkdays = getPreviousMonthConsecutiveWorkdays;
 window.setTab1Mode = setTab1Mode;
+window.toggleTab1Lock = toggleTab1Lock;
+window.lockTab1 = lockTab1;
 window.setTab1GenRange = setTab1GenRange;
 window.executeTab1HolidayGenerate = executeTab1HolidayGenerate;
 window.clearTab1GeneratedHolidays = clearTab1GeneratedHolidays;
@@ -127,6 +129,7 @@ window.onAssignmentDateChange = onAssignmentDateChange;
 window.changeAssignmentDay = changeAssignmentDay;
 window.updateCourseAssignment = updateCourseAssignment;
 window.clearCourseAssignment = clearCourseAssignment;
+window.handleLockDragStart = handleLockDragStart;
 
 window.loginWithGoogle = loginWithGoogle;
 window.logoutGoogle = logoutGoogle;

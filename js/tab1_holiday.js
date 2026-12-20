@@ -2,7 +2,17 @@
 // 【タブ1】メンバー休み設定、連勤日数計算、必要人数管理、休み自動ジェネレート
 
 let holidayGenerateUndoStack = [];
+let tab1IsLocked = true;
 const WEEKDAY_LABELS_JA = ['日', '月', '火', '水', '木', '金', '土'];
+
+function toggleTab1Lock() {
+    tab1IsLocked = !tab1IsLocked;
+    renderMatrixMode1();
+}
+
+function lockTab1() {
+    tab1IsLocked = true;
+}
 
 function formatHolidayRuleBadge(rule) {
     if (!rule || !rule.type) return '';
@@ -273,23 +283,25 @@ function renderMatrixMode1() {
                     <span class="px-1 py-0.5 border rounded text-[9px] font-black ${badgeClass}">${badgeText}</span>
                     <div class="flex flex-col items-center gap-0.5 text-[9px] text-slate-500 leading-none">
                         <span class="font-bold">必要</span>
-                        <input type="number" min="0" value="${required}" onchange="updateDailyRequired('${d.dateStr}', this.value)" class="w-10 px-0.5 py-0.5 border border-slate-300 rounded text-center text-[10px] font-bold bg-white text-slate-800">
+                        <input type="number" min="0" value="${required}" ${tab1IsLocked ? 'disabled' : ''} onchange="updateDailyRequired('${d.dateStr}', this.value)" class="w-10 px-0.5 py-0.5 border border-slate-300 rounded text-center text-[10px] font-bold bg-white text-slate-800 ${tab1IsLocked ? 'opacity-70 cursor-not-allowed' : ''}">
                     </div>
                     <div class="flex flex-col gap-0.5 w-full max-w-[46px]">
                         <input type="text"
                                value="${eventVal1}"
                                placeholder="行事1"
+                               ${tab1IsLocked ? 'disabled' : ''}
                                title="行事1: ${eventVal1 || '未設定（クリックして入力）'}"
                                onchange="updateDailyEvent('${d.dateStr}', this.value, 0)"
                                onkeydown="if(event.key==='Enter') this.blur()"
-                               class="w-full px-0.5 py-0.5 text-[9px] border rounded text-center font-bold outline-none transition select-text ${eventVal1 ? 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-300 shadow-2xs' : 'bg-white/90 text-slate-600 border-slate-300 placeholder:text-slate-300 hover:border-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-300'}">
+                               class="w-full px-0.5 py-0.5 text-[9px] border rounded text-center font-bold outline-none transition select-text ${tab1IsLocked ? 'opacity-75 cursor-not-allowed' : ''} ${eventVal1 ? 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-300 shadow-2xs' : 'bg-white/90 text-slate-600 border-slate-300 placeholder:text-slate-300 hover:border-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-300'}">
                         <input type="text"
                                value="${eventVal2}"
                                placeholder="行事2"
+                               ${tab1IsLocked ? 'disabled' : ''}
                                title="行事2: ${eventVal2 || '未設定（クリックして入力）'}"
                                onchange="updateDailyEvent('${d.dateStr}', this.value, 1)"
                                onkeydown="if(event.key==='Enter') this.blur()"
-                               class="w-full px-0.5 py-0.5 text-[9px] border rounded text-center font-bold outline-none transition select-text ${eventVal2 ? 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-300 shadow-2xs' : 'bg-white/90 text-slate-600 border-slate-300 placeholder:text-slate-300 hover:border-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-300'}">
+                               class="w-full px-0.5 py-0.5 text-[9px] border rounded text-center font-bold outline-none transition select-text ${tab1IsLocked ? 'opacity-75 cursor-not-allowed' : ''} ${eventVal2 ? 'bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-300 shadow-2xs' : 'bg-white/90 text-slate-600 border-slate-300 placeholder:text-slate-300 hover:border-slate-400 focus:border-indigo-500 focus:bg-white focus:ring-1 focus:ring-indigo-300'}">
                     </div>
                     <div class="flex flex-col items-center leading-tight font-extrabold text-sm ${dayTextClass}">
                         <span>${d.day}</span>
@@ -329,10 +341,10 @@ function renderMatrixMode1() {
         html += `
             <td class="p-1.5 border-r border-b border-slate-300 font-bold sticky-col-left shadow-2xs text-left ${isOverRestraint ? 'member-over-restraint-cell' : 'text-slate-800'}">
                 <div class="flex items-center gap-1 justify-start">
-                    <button onclick="setMemberAllHoliday('${m.id}')" title="${isAllHoliday ? '全休を解除' : '全日を休みに設定'}" class="px-1.5 py-0.5 border rounded text-[10px] font-bold transition shrink-0 ${btnStyle}">
+                    <button onclick="setMemberAllHoliday('${m.id}')" ${tab1IsLocked ? 'disabled' : ''} title="${tab1IsLocked ? 'ロック中（上部ボタンで解除）' : (isAllHoliday ? '全休を解除' : '全日を休みに設定')}" class="px-1.5 py-0.5 border rounded text-[10px] font-bold transition shrink-0 ${btnStyle} ${tab1IsLocked ? 'opacity-45 cursor-not-allowed' : ''}">
                         ${isAllHoliday ? '済' : '全休'}
                     </button>
-                    <button onclick="setMemberAllWait('${m.id}')" title="${isAllWait ? '全待を解除' : '全日を待機に設定'}" class="px-1.5 py-0.5 border rounded text-[10px] font-bold transition shrink-0 ${waitBtnStyle}">
+                    <button onclick="setMemberAllWait('${m.id}')" ${tab1IsLocked ? 'disabled' : ''} title="${tab1IsLocked ? 'ロック中（上部ボタンで解除）' : (isAllWait ? '全待を解除' : '全日を待機に設定')}" class="px-1.5 py-0.5 border rounded text-[10px] font-bold transition shrink-0 ${waitBtnStyle} ${tab1IsLocked ? 'opacity-45 cursor-not-allowed' : ''}">
                         ${isAllWait ? '済' : '全待'}
                     </button>
                     <div class="flex flex-col min-w-0 flex-1 cursor-pointer" onclick="openMemberEditModal('${m.id}')" title="クリックして属性・休みルール・担当不可コースを編集">
@@ -415,7 +427,7 @@ function renderMatrixMode1() {
             }
 
             html += `
-                <td onclick="toggleStamp('${m.id}', '${d.dateStr}')" ${cellTitle} class="p-1 border-r border-b border-slate-300 cursor-pointer select-none text-xs ${cellStyle}" ${inlineStyle}>
+                <td onclick="toggleStamp('${m.id}', '${d.dateStr}')" ${cellTitle} class="p-1 border-r border-b border-slate-300 ${tab1IsLocked ? 'cursor-default' : 'cursor-pointer'} select-none text-xs ${cellStyle}" ${inlineStyle}>
                     ${displayContent}
                 </td>
             `;
@@ -515,6 +527,7 @@ function selectStamp(stamp) {
 }
 
 function toggleStamp(memberId, dateStr) {
+    if (tab1IsLocked) return;
     const key = `${memberId}_${dateStr}`;
     const existing = getCellData(key);
     if (state.tab1Mode === 'generate') {
@@ -544,6 +557,7 @@ function toggleStamp(memberId, dateStr) {
 }
 
 function setMemberAllHoliday(memberId) {
+    if (tab1IsLocked) return;
     const days = getMonthDays();
     const isAllHoliday = days.every(d => getCellData(`${memberId}_${d.dateStr}`).shiftId === '休');
     const batchUpdates = {};
@@ -568,6 +582,7 @@ function setMemberAllHoliday(memberId) {
 }
 
 function setMemberAllWait(memberId) {
+    if (tab1IsLocked) return;
     const days = getMonthDays();
     const isAllWait = days.every(d => getCellData(`${memberId}_${d.dateStr}`).shiftId === '待');
     const batchUpdates = {};
@@ -592,6 +607,7 @@ function setMemberAllWait(memberId) {
 }
 
 function updateDailyRequired(dateStr, val) {
+    if (tab1IsLocked) return;
     const num = parseInt(val) || 0;
     state.dailyRequired[dateStr] = num;
     renderAll();
@@ -599,6 +615,7 @@ function updateDailyRequired(dateStr, val) {
 }
 
 function updateDailyEvent(dateStr, val, lineIdx = 0) {
+    if (tab1IsLocked) return;
     if (!state.dailyEvents) state.dailyEvents = {};
     const lines = getDailyEventLines(dateStr);
     lines[lineIdx] = (val || '').trim();
@@ -616,6 +633,7 @@ function updateDailyEvent(dateStr, val, lineIdx = 0) {
 }
 
 function applyDefaultRequired() {
+    if (tab1IsLocked) return;
     const val = parseInt(document.getElementById('default-required-input').value) || 0;
     const days = getMonthDays();
     days.forEach(d => {
@@ -635,6 +653,27 @@ function setTab1Mode(mode) {
 }
 
 function renderTab1ModeControls() {
+    const lockBtn = document.getElementById('tab1-lock-btn');
+    if (lockBtn) {
+        if (tab1IsLocked) {
+            lockBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200";
+            lockBtn.innerHTML = '<span>🔒</span><span>ロック中（解除する）</span>';
+        } else {
+            lockBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200";
+            lockBtn.innerHTML = '<span>🔓</span><span>編集可能（ロックする）</span>';
+        }
+    }
+
+    const defReqInput = document.getElementById('default-required-input');
+    const defReqBtn = document.getElementById('default-required-apply-btn');
+    if (defReqInput) defReqInput.disabled = tab1IsLocked;
+    if (defReqBtn) defReqBtn.disabled = tab1IsLocked;
+
+    const genRunBtn = document.getElementById('tab1-gen-run-btn');
+    const genClearBtn = document.getElementById('tab1-gen-clear-btn');
+    if (genRunBtn) genRunBtn.disabled = tab1IsLocked;
+    if (genClearBtn) genClearBtn.disabled = tab1IsLocked;
+
     const mode = state.tab1Mode || 'normal';
     const btnNormal = document.getElementById('tab1-mode-btn-normal');
     const btnGen = document.getElementById('tab1-mode-btn-generate');
@@ -671,7 +710,7 @@ function renderTab1ModeControls() {
     if (undoBtn) {
         const currentMonthPrefix = `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
         const hasUndoForMonth = holidayGenerateUndoStack.some(item => item.monthKey === currentMonthPrefix);
-        undoBtn.disabled = !hasUndoForMonth;
+        undoBtn.disabled = tab1IsLocked || !hasUndoForMonth;
     }
 }
 
@@ -739,6 +778,7 @@ function getInitialWorkCountBeforeDay(memberId, startDay) {
 }
 
 function executeTab1HolidayGenerate() {
+    if (tab1IsLocked) return;
     const { startDay, endDay, days } = getTab1GenRangeDays();
     const configuredMembers = getActiveMembersForCurrentMonth().filter(m => m.holidayRule && m.holidayRule.type);
     if (configuredMembers.length === 0) {
@@ -820,6 +860,7 @@ function executeTab1HolidayGenerate() {
 }
 
 function clearTab1GeneratedHolidays() {
+    if (tab1IsLocked) return;
     const { startDay, endDay, days } = getTab1GenRangeDays();
     pushHolidayGenerateUndoSnapshot();
 
@@ -847,6 +888,7 @@ function clearTab1GeneratedHolidays() {
 }
 
 function undoTab1HolidayGenerate() {
+    if (tab1IsLocked) return;
     const monthKey = `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
     let idx = -1;
     for (let i = holidayGenerateUndoStack.length - 1; i >= 0; i--) {

@@ -102,6 +102,11 @@
         <div id="view-mode-1" class="flex-1 min-h-0 flex flex-col gap-2.5 sm:gap-3 overflow-hidden">
             <div class="shrink-0 bg-white rounded-xl p-3 shadow-sm border border-slate-200 flex flex-wrap justify-between items-center gap-3">
                 <div class="flex items-center gap-2 flex-wrap">
+                    <!-- 全体ロック切替ボタン（初期状態・タブ戻り時は常にロック） -->
+                    <button type="button" id="tab1-lock-btn" onclick="toggleTab1Lock()" class="px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200" title="クリックしてロック／解除を切り替えます">
+                        <span>🔒</span><span>ロック中（解除する）</span>
+                    </button>
+
                     <!-- モード切替ボタン（通常モード / ジェネレートモード） -->
                     <div class="flex items-center bg-slate-100 p-1 rounded-xl border border-slate-200 text-xs font-bold shrink-0">
                         <button type="button" id="tab1-mode-btn-normal" onclick="setTab1Mode('normal')" class="px-2.5 py-1.5 rounded-lg bg-white text-indigo-600 shadow-xs transition">
@@ -130,7 +135,7 @@
                             <span class="text-slate-500 font-bold pr-1">日</span>
                         </div>
 
-                        <button type="button" onclick="executeTab1HolidayGenerate()" class="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-lg text-xs font-black shadow-xs transition flex items-center gap-1 active:scale-95">
+                        <button type="button" id="tab1-gen-run-btn" onclick="executeTab1HolidayGenerate()" class="px-3 py-1.5 bg-gradient-to-r from-indigo-600 to-violet-600 hover:from-indigo-700 hover:to-violet-700 text-white rounded-lg text-xs font-black shadow-xs transition flex items-center gap-1 active:scale-95 disabled:opacity-40 disabled:cursor-not-allowed">
                             <span>⚡</span><span>自動ジェネレート</span>
                         </button>
 
@@ -138,7 +143,7 @@
                             <span>↩</span><span>元に戻す</span>
                         </button>
 
-                        <button type="button" onclick="clearTab1GeneratedHolidays()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center gap-1" title="指定期間内の自動生成された「休」のみクリアします（通常モードの休みは保護）">
+                        <button type="button" id="tab1-gen-clear-btn" onclick="clearTab1GeneratedHolidays()" class="px-2.5 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition flex items-center gap-1 disabled:opacity-40 disabled:cursor-not-allowed" title="指定期間内の自動生成された「休」のみクリアします（通常モードの休みは保護）">
                             <span>🗑️</span><span>生成分クリア</span>
                         </button>
 
@@ -158,8 +163,8 @@
                 <div id="tab1-required-bar" class="flex items-center gap-3">
                     <div class="flex items-center gap-2 bg-slate-50 border border-slate-200 px-3 py-1 rounded-lg text-xs">
                         <span class="font-bold text-slate-600">デフォルト必要人数:</span>
-                        <input type="number" id="default-required-input" min="0" value="31" class="w-12 px-1 py-0.5 border rounded text-center font-bold bg-white">
-                        <button onclick="applyDefaultRequired()" class="px-2 py-0.5 bg-slate-800 text-white rounded font-bold hover:bg-slate-700">一括適用</button>
+                        <input type="number" id="default-required-input" min="0" value="31" class="w-12 px-1 py-0.5 border rounded text-center font-bold bg-white disabled:opacity-60 disabled:cursor-not-allowed">
+                        <button id="default-required-apply-btn" onclick="applyDefaultRequired()" class="px-2 py-0.5 bg-slate-800 text-white rounded font-bold hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed">一括適用</button>
                     </div>
                 </div>
             </div>
@@ -297,6 +302,15 @@
                                 <span>運行コース一覧</span>
                             </span>
                             <div class="text-[11px] font-black text-indigo-700" id="daily-course-stats"></div>
+                        </div>
+
+                        <!-- 鍵マーク（ドラッグ＆ドロップでロック／解錠を切り替え） -->
+                        <div draggable="true"
+                             ondragstart="handleLockDragStart(event)"
+                             class="flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-orange-50 hover:bg-orange-100 border border-dashed border-orange-400 text-orange-900 text-xs font-black cursor-grab active:cursor-grabbing select-none transition shadow-2xs"
+                             title="マスへドラッグ＆ドロップすると、そのコースのロック／解錠を切り替えます">
+                            <span>🔒</span>
+                            <span>ロック / 解錠（D&D）</span>
                         </div>
 
                         <!-- フィルタ切り替えタブ -->
@@ -1611,15 +1625,15 @@
     </div>
 
     <!-- Modular Scripts -->
-    <script src="js/state.js?v=20261211"></script>
-    <script src="js/firebase.js?v=20261211"></script>
-    <script src="js/tab1_holiday.js?v=20261211"></script>
-    <script src="js/tab2_shift.js?v=20261211"></script>
-    <script src="js/tab3_assignment.js?v=20261211"></script>
+    <script src="js/state.js?v=20261220c"></script>
+    <script src="js/firebase.js?v=20261220"></script>
+    <script src="js/tab1_holiday.js?v=20261220"></script>
+    <script src="js/tab2_shift.js?v=20261220b"></script>
+    <script src="js/tab3_assignment.js?v=20261220c"></script>
     <script src="js/tab4_print.js?v=20261211"></script>
     <script src="js/tab4_settings.js?v=20261211"></script>
     <script src="js/tab5_history.js?v=20261211"></script>
     <script src="js/tab6_worktime.js?v=20261217"></script>
-    <script src="js/app.js?v=20261217"></script>
+    <script src="js/app.js?v=20261220c"></script>
 </body>
 </html>

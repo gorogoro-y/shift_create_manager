@@ -308,6 +308,25 @@ function handleCourseDragLeave(event) {
     }
 }
 
+function handleLockDragStart(event) {
+    event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'lock_toggle' }));
+    event.dataTransfer.effectAllowed = 'copyMove';
+}
+
+function isCourseSlotLocked(ca, slot) {
+    if (!ca) return false;
+    if (slot === 'full') return !!ca.isLocked;
+    if (slot === 'first') return !!ca.firstHalf?.isLocked;
+    if (slot === 'second') return !!ca.secondHalf?.isLocked;
+    return false;
+}
+
+function isAnyCourseLocked(ca) {
+    if (!ca) return false;
+    if (!ca.isSplit) return !!ca.isLocked;
+    return !!(ca.firstHalf?.isLocked || ca.secondHalf?.isLocked);
+}
+
 function handleCourseDrop(event, targetMemberId, targetSlot) {
     event.preventDefault();
     const target = event.currentTarget;
@@ -322,20 +341,57 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         return;
     }
 
+    const targetCa = getCourseAssignment(targetMemberId, state.selectedAssignmentDate);
+    const targetKey = `${state.selectedAssignmentDate}_${targetMemberId}`;
+
+    // 鍵アイコンのドロップ: 対象スロットのロック／解錠をトグル
+    if (payload && payload.type === 'lock_toggle') {
+        if (targetSlot === 'full') {
+            targetCa.isLocked = !targetCa.isLocked;
+        } else if (targetSlot === 'first') {
+            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', isTrainee: false, isLocked: false };
+            targetCa.firstHalf.isLocked = !targetCa.firstHalf.isLocked;
+        } else if (targetSlot === 'second') {
+            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', isTrainee: false, isLocked: false };
+            targetCa.secondHalf.isLocked = !targetCa.secondHalf.isLocked;
+        }
+        state.courseAssignments[targetKey] = targetCa;
+        saveData();
+        renderAll();
+        if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+            syncSingleCourseAssignmentToCloud(targetKey, targetCa);
+        }
+        return;
+    }
+
     const { courseId, sourceMemberId, sourceSlot } = payload;
     if (!courseId) return;
 
     // 同じスタッフの同じ枠へのドロップはスキップ
     if (sourceMemberId === targetMemberId && sourceSlot === targetSlot) return;
 
+    // ロック中のスロットは上書き・移動不可
+    if (isCourseSlotLocked(targetCa, targetSlot)) {
+        if (typeof showMessageModal === 'function') {
+            showMessageModal("🔒 このコースはロック中です。変更する場合は右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+        }
+        return;
+    }
+    if (sourceMemberId) {
+        const srcCaCheck = getCourseAssignment(sourceMemberId, state.selectedAssignmentDate);
+        if (isCourseSlotLocked(srcCaCheck, sourceSlot)) {
+            if (typeof showMessageModal === 'function') {
+                showMessageModal("🔒 移動元のコースはロック中のため移動できません。右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+            }
+            return;
+        }
+    }
+
     const course = state.courses.find(c => c.id === courseId);
     if (!course) return;
 
     const targetMember = state.members.find(m => m.id === targetMemberId);
     if (!targetMember) return;
-
-    const targetCa = getCourseAssignment(targetMemberId, state.selectedAssignmentDate);
-    const targetKey = `${state.selectedAssignmentDate}_${targetMemberId}`;
 
     // NGコース判定（教育フラグがONなら許可）
     let isTargetTrainee = false;
@@ -463,6 +519,12 @@ function clearCourseSlot(memberId, slot) {
     const key = `${state.selectedAssignmentDate}_${memberId}`;
     const ca = getCourseAssignment(memberId, state.selectedAssignmentDate);
     if (!ca) return;
+    if (isCourseSlotLocked(ca, slot)) {
+        if (typeof showMessageModal === 'function') {
+            showMessageModal("🔒 このコースはロック中のため解除できません。右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+        }
+        return;
+    }
 
     if (slot === 'full') {
         ca.courseId = '';
@@ -671,11 +733,14 @@ function renderCollapsedCell(memberId, dayInfo) {
     }
 
     const badgeTitle = `${shift ? shift.name : (cell.shiftId || '')}${shift && color ? ' [' + color.name + ']' : (!shift && color ? color.name : '')}`;
+    const isCellLocked = isAnyCourseLocked(ca);
+    const lockedBgCls = isCellLocked ? 'bg-orange-100/90 hover:bg-orange-200/70' : 'hover:bg-indigo-50/70';
 
     return `
-        <div class="w-full flex flex-col items-center justify-center gap-0.5 p-1 cursor-pointer hover:bg-indigo-50/70 transition rounded select-none min-h-[46px]"
+        <div class="w-full flex flex-col items-center justify-center gap-0.5 p-1 cursor-pointer ${lockedBgCls} transition rounded select-none min-h-[46px]"
              onclick="onAssignmentDateChange('${dayInfo.dateStr}')"
-             title="${dayInfo.dateStr} (${dayInfo.dayOfWeek}) - ${badgeTitle}${courseText ? ' [コース: ' + courseText + ']' : ''} [クリックしてこの日を開く]">
+             title="${dayInfo.dateStr} (${dayInfo.dayOfWeek}) - ${badgeTitle}${courseText ? ' [コース: ' + courseText + ']' : ''}${isCellLocked ? ' [🔒ロック中]' : ''} [クリックしてこの日を開く]">
+            ${isCellLocked ? '<span class="text-[8px] font-black text-orange-800 leading-none">🔒</span>' : ''}
             ${label ? `
                 <span class="w-full text-center py-0.5 rounded text-[11px] font-black text-white shadow-2xs leading-tight truncate" style="${bgStyle}">
                     ${label}
@@ -754,17 +819,18 @@ function renderExpandedCell(member, dayInfo) {
             blankBadge = `<span class="text-[9px] px-1 py-0.2 rounded font-black shadow-2xs shrink-0" style="${bStyle}" title="${info.text === '-' ? '90日以上/未経験' : info.text + '日ぶり'}">${info.text}</span>`;
         }
 
+        const isFullLocked = !!ca.isLocked;
         slotHtml = `
-            <div class="flex items-center gap-1.5 w-full">
+            <div class="flex items-center gap-1.5 w-full rounded-lg p-0.5 ${isFullLocked ? 'bg-orange-100/90 ring-1 ring-orange-400' : ''}">
                 <!-- シフト属性バッジ -->
                 <span class="px-2 py-1 rounded text-xs font-black text-white shadow-2xs leading-none shrink-0" style="background-color: ${shiftBadgeBg}" title="${shiftBadgeTitle}">
                     ${shiftLabel}
                 </span>
 
                 <!-- 終日/分割 トグル -->
-                <div class="inline-flex rounded border border-slate-300 p-0.5 bg-white text-[10px] font-bold shadow-2xs shrink-0">
+                <div class="inline-flex rounded border border-slate-300 p-0.5 bg-white text-[10px] font-bold shadow-2xs shrink-0 ${isFullLocked ? 'opacity-50' : ''}">
                     <button type="button" class="px-1.5 py-0.5 rounded bg-indigo-600 text-white font-black shadow-2xs leading-tight">終日</button>
-                    <button type="button" onclick="updateCourseAssignment('${member.id}', 'isSplit', true)" class="px-1.5 py-0.5 rounded text-slate-500 hover:text-slate-800 transition leading-tight">分割</button>
+                    <button type="button" ${isFullLocked ? 'disabled' : ''} onclick="updateCourseAssignment('${member.id}', 'isSplit', true)" class="px-1.5 py-0.5 rounded text-slate-500 hover:text-slate-800 transition leading-tight ${isFullLocked ? 'cursor-not-allowed' : ''}">分割</button>
                 </div>
 
                 <!-- ドロップ枠（伸縮・横長） -->
@@ -778,35 +844,36 @@ function renderExpandedCell(member, dayInfo) {
                         let fullSlotBg = isNG && !ca.isTrainee ? 'bg-rose-600 text-white' : (recentCheck.isRecent ? 'text-slate-950 font-black' : 'bg-indigo-600 text-white');
                         let fullSlotStyle = (!isNG || ca.isTrainee) && recentCheck.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
                         return `
-                        <div draggable="true"
+                        <div draggable="${isFullLocked ? 'false' : 'true'}"
                              ondragstart="handleCourseDragStart(event, '${currentCrs.id}', '${member.id}', 'full')"
-                             class="w-full flex items-center justify-between px-2 py-1 rounded-md ${fullSlotBg} font-bold text-xs shadow-2xs cursor-grab active:cursor-grabbing hover:opacity-95 transition select-none"
+                             class="w-full flex items-center justify-between px-2 py-1 rounded-md ${fullSlotBg} font-bold text-xs shadow-2xs ${isFullLocked ? 'cursor-not-allowed ring-2 ring-orange-400' : 'cursor-grab active:cursor-grabbing hover:opacity-95'} transition select-none"
                              style="${fullSlotStyle}"
-                             title="${currentCrs.name}${recentCheck.days !== null ? ` (${recentCheck.days}日ぶり)` : ''}">
+                             title="${currentCrs.name}${recentCheck.days !== null ? ` (${recentCheck.days}日ぶり)` : ''}${isFullLocked ? ' [🔒ロック中]' : ''}">
                             <span class="flex items-center gap-1 min-w-0 truncate">
+                                ${isFullLocked ? '<span class="text-[10px] shrink-0" title="ロック中">🔒</span>' : ''}
                                 <span class="truncate">${currentCrs.name}</span>
                                 ${blankBadge}
                                 ${ca.isTrainee ? '<span class="text-[8px] px-0.5 bg-amber-400 text-slate-900 rounded font-black shrink-0">🎓</span>' : ''}
                                 ${isNG ? '<span class="text-[8px] px-0.5 bg-rose-300 text-rose-950 rounded font-black shrink-0">⚠️NG</span>' : ''}
                             </span>
-                            <button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'full');" class="ml-1 text-slate-900/60 hover:text-slate-950 rounded px-0.5 text-xs font-black shrink-0" title="コース割当を解除">✕</button>
+                            ${isFullLocked ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'full');" class="ml-1 text-slate-900/60 hover:text-slate-950 rounded px-0.5 text-xs font-black shrink-0" title="コース割当を解除">✕</button>`}
                         </div>
                         `;
                     })() : `
-                        <div class="w-full text-center text-[11px] font-bold ${isFocused ? 'text-indigo-700 bg-indigo-100/90 border-indigo-400 ring-2 ring-indigo-400' : 'text-slate-400 bg-white/80 border-indigo-300 hover:bg-indigo-50/80 hover:border-indigo-400'} border border-dashed rounded-md py-1 transition select-none">
-                            ＋ ドロップ
+                        <div class="w-full text-center text-[11px] font-bold ${isFullLocked ? 'text-orange-800 bg-orange-50 border-orange-400' : (isFocused ? 'text-indigo-700 bg-indigo-100/90 border-indigo-400 ring-2 ring-indigo-400' : 'text-slate-400 bg-white/80 border-indigo-300 hover:bg-indigo-50/80 hover:border-indigo-400')} border border-dashed rounded-md py-1 transition select-none">
+                            ${isFullLocked ? '🔒 ロック中' : '＋ ドロップ'}
                         </div>
                     `}
                 </div>
 
                 <!-- 🎓 同乗設定 -->
-                <label class="flex items-center gap-0.5 px-1.5 py-1 rounded border text-[11px] font-bold cursor-pointer transition select-none shrink-0 ${ca.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 shadow-2xs ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}" title="教育・同乗設定（NGコース割当許可）">
-                    <input type="checkbox" onchange="updateCourseAssignment('${member.id}', 'isTrainee', this.checked)" ${ca.isTrainee ? 'checked' : ''} class="w-3 h-3 text-amber-600 rounded">
+                <label class="flex items-center gap-0.5 px-1.5 py-1 rounded border text-[11px] font-bold ${isFullLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} transition select-none shrink-0 ${ca.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 shadow-2xs ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500 hover:bg-slate-50'}" title="教育・同乗設定（NGコース割当許可）">
+                    <input type="checkbox" ${isFullLocked ? 'disabled' : ''} onchange="updateCourseAssignment('${member.id}', 'isTrainee', this.checked)" ${ca.isTrainee ? 'checked' : ''} class="w-3 h-3 text-amber-600 rounded">
                     <span>🎓</span>
                 </label>
 
                 <!-- クリアボタン -->
-                <button type="button" onclick="clearCourseAssignment('${member.id}')" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition text-xs font-black shrink-0" title="この日の割当をクリア">
+                <button type="button" ${isFullLocked ? 'disabled' : ''} onclick="clearCourseAssignment('${member.id}')" class="p-1 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded transition text-xs font-black shrink-0 ${isFullLocked ? 'opacity-35 cursor-not-allowed' : ''}" title="この日の割当をクリア">
                     ✕
                 </button>
             </div>
@@ -1462,6 +1529,26 @@ function updateCourseAssignment(memberId, fieldPath, value) {
     const key = `${state.selectedAssignmentDate}_${memberId}`;
     const current = getCourseAssignment(memberId, state.selectedAssignmentDate);
 
+    if (fieldPath === 'isSplit' && isAnyCourseLocked(current)) {
+        if (typeof showMessageModal === 'function') {
+            showMessageModal("🔒 ロック中のため終日/分割を切り替えできません。右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+        }
+        renderAll();
+        return;
+    }
+    if ((fieldPath === 'courseId' || fieldPath === 'isTrainee') && current.isLocked) {
+        renderAll();
+        return;
+    }
+    if ((fieldPath === 'firstHalf.courseId' || fieldPath === 'firstHalf.isTrainee') && current.firstHalf?.isLocked) {
+        renderAll();
+        return;
+    }
+    if ((fieldPath === 'secondHalf.courseId' || fieldPath === 'secondHalf.isTrainee') && current.secondHalf?.isLocked) {
+        renderAll();
+        return;
+    }
+
     if (fieldPath === 'isSplit') {
         current.isSplit = value;
     } else if (fieldPath === 'courseId') {
@@ -1486,6 +1573,13 @@ function updateCourseAssignment(memberId, fieldPath, value) {
 
 function clearCourseAssignment(memberId) {
     const key = `${state.selectedAssignmentDate}_${memberId}`;
+    const current = getCourseAssignment(memberId, state.selectedAssignmentDate);
+    if (isAnyCourseLocked(current)) {
+        if (typeof showMessageModal === 'function') {
+            showMessageModal("🔒 ロック中のコースが含まれているためクリアできません。右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+        }
+        return;
+    }
     delete state.courseAssignments[key];
     saveData();
     renderAll();
