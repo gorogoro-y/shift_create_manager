@@ -418,6 +418,11 @@
             <!-- 上部ツールバー -->
             <div class="no-print shrink-0 bg-white rounded-xl shadow-sm border border-slate-200 p-3 flex flex-wrap items-center justify-between gap-3">
                 <div class="flex items-center gap-3 flex-wrap">
+                    <!-- 全体ロック切替ボタン（初期状態・タブ戻り時は常にロック） -->
+                    <button type="button" id="tab5-lock-btn" onclick="toggleTab5Lock()" class="px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200" title="クリックしてロック／解除を切り替えます">
+                        <span>🔒</span><span>ロック中（解除する）</span>
+                    </button>
+
                     <!-- 表示対象日設定（シフト反映日） -->
                     <div class="flex items-center gap-1.5 bg-indigo-50/80 p-1.5 px-2.5 rounded-lg border border-indigo-200">
                         <span class="text-xs font-bold text-indigo-900">📅 表示対象日:</span>
@@ -458,7 +463,7 @@
                         <span class="text-xs font-bold text-slate-500">mm</span>
                     </div>
 
-                    <button type="button" onclick="openCourseHistoryImportModal()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm hover:shadow active:scale-98" title="スプレッドシートからコピーしたデータを貼り付けて一括取り込みます">
+                    <button type="button" id="tab5-import-btn" onclick="openCourseHistoryImportModal()" class="px-3.5 py-2 bg-slate-800 hover:bg-slate-700 text-white rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm hover:shadow active:scale-98 disabled:opacity-40 disabled:cursor-not-allowed" title="スプレッドシートからコピーしたデータを貼り付けて一括取り込みます">
                         <span class="text-sm">📋</span>
                         <span>スプレッドシート取り込み</span>
                     </button>
@@ -1625,15 +1630,15 @@
     </div>
 
     <!-- Modular Scripts -->
-    <script src="js/state.js?v=20261220c"></script>
+    <script src="js/state.js?v=20261221"></script>
     <script src="js/firebase.js?v=20261220"></script>
     <script src="js/tab1_holiday.js?v=20261220"></script>
     <script src="js/tab2_shift.js?v=20261220b"></script>
     <script src="js/tab3_assignment.js?v=20261220c"></script>
     <script src="js/tab4_print.js?v=20261211"></script>
     <script src="js/tab4_settings.js?v=20261211"></script>
-    <script src="js/tab5_history.js?v=20261211"></script>
+    <script src="js/tab5_history.js?v=20261221"></script>
     <script src="js/tab6_worktime.js?v=20261217"></script>
-    <script src="js/app.js?v=20261220c"></script>
+    <script src="js/app.js?v=20261221"></script>
 </body>
 </html>

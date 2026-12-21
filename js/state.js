@@ -352,6 +352,9 @@ function switchTab(tabNum) {
     if (tabNum === 1 && typeof lockTab1 === 'function') {
         lockTab1();
     }
+    if (tabNum === 5 && typeof lockTab5 === 'function') {
+        lockTab5();
+    }
     state.activeTab = tabNum;
     updateViewportLock(tabNum);
     const tabKeys = [1, 2, 3, 4, 5, 6, 'settings'];

@@ -1,7 +1,49 @@
 // js/tab5_history.js
 // タブ5: コース乗務履歴・適性管理（ブランク日数マトリクス、スプレッドシート取込、可否トグル、印刷）
 
+let tab5IsLocked = true;
+
+function toggleTab5Lock() {
+    tab5IsLocked = !tab5IsLocked;
+    renderCourseHistoryTab();
+}
+
+function lockTab5() {
+    tab5IsLocked = true;
+}
+
+function updateTab5LockUI() {
+    const lockBtn = document.getElementById('tab5-lock-btn');
+    if (lockBtn) {
+        if (tab5IsLocked) {
+            lockBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-amber-100 text-amber-900 border-amber-400 hover:bg-amber-200";
+            lockBtn.innerHTML = '<span>🔒</span><span>ロック中（解除する）</span>';
+        } else {
+            lockBtn.className = "px-3 py-1.5 rounded-xl border text-xs font-black transition flex items-center gap-1.5 shadow-xs shrink-0 bg-emerald-100 text-emerald-900 border-emerald-400 hover:bg-emerald-200";
+            lockBtn.innerHTML = '<span>🔓</span><span>編集可能（ロックする）</span>';
+        }
+    }
+
+    const disableIds = [
+        'history-alert-days-input',
+        'history-alert-color-input',
+        'history-recent-days-input',
+        'history-recent-color-input',
+        'history-print-row-height-input',
+        'tab5-import-btn'
+    ];
+    disableIds.forEach(id => {
+        const el = document.getElementById(id);
+        if (el) {
+            el.disabled = tab5IsLocked;
+            el.classList.toggle('opacity-50', tab5IsLocked);
+            el.classList.toggle('cursor-not-allowed', tab5IsLocked);
+        }
+    });
+}
+
 function renderCourseHistoryTab() {
+    updateTab5LockUI();
     const container = document.getElementById('course-history-table-container');
     if (!container) return;
 
@@ -173,7 +215,7 @@ function renderCourseHistoryTab() {
 
                 html += `
                     <td onclick="toggleCourseNG('${member.id}', '${crs.id}')"
-                        class="p-1 border border-slate-300 text-center align-middle cursor-pointer hover:ring-2 hover:ring-indigo-400 hover:ring-inset transition select-none"
+                        class="p-1 border border-slate-300 text-center align-middle ${tab5IsLocked ? 'cursor-default' : 'cursor-pointer hover:ring-2 hover:ring-indigo-400 hover:ring-inset'} transition select-none"
                         style="${cellBg}"
                         title="${cellTitle}">
                         ${cellText}
@@ -218,6 +260,7 @@ function renderCourseHistoryTab() {
 
 // コースの走行可否（NG）をワンクリックでトグル切替
 function toggleCourseNG(memberId, courseId) {
+    if (tab5IsLocked) return;
     const member = state.members.find(m => m.id === memberId);
     if (!member) return;
 
@@ -334,6 +377,7 @@ function onCourseHistoryPrintRowHeightChange(val) {
 
 // スプレッドシート取り込みモーダル開閉
 function openCourseHistoryImportModal() {
+    if (tab5IsLocked) return;
     const textarea = document.getElementById('course-history-import-textarea');
     if (textarea) textarea.value = '';
     const baseDateInput = document.getElementById('history-base-date-input');
