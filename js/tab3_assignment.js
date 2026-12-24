@@ -898,25 +898,29 @@ function renderExpandedCell(member, dayInfo) {
             secondBlankBadge = `<span class="text-[8px] px-0.8 py-0.2 rounded font-black shadow-2xs shrink-0" style="${bStyle2}" title="${info2.text === '-' ? '90日以上/未経験' : info2.text + '日ぶり'}">${info2.text}</span>`;
         }
 
+        const isFirstLocked = !!ca.firstHalf?.isLocked;
+        const isSecondLocked = !!ca.secondHalf?.isLocked;
+        const isAnySplitLocked = isFirstLocked || isSecondLocked;
+
         slotHtml = `
-            <div class="space-y-1 w-full">
+            <div class="space-y-1 w-full rounded-lg p-0.5 ${isFirstLocked && isSecondLocked ? 'bg-orange-100/90 ring-1 ring-orange-400' : (isAnySplitLocked ? 'bg-orange-50/70 ring-1 ring-orange-300' : '')}">
                 <!-- 上段: シフト属性 ＆ 終日/分割切替 ＆ クリア -->
-                <div class="flex items-center justify-between gap-1 pb-0.5 border-b border-indigo-200/60">
+                <div class="flex items-center justify-between gap-1 pb-0.5 border-b ${isAnySplitLocked ? 'border-orange-300/70' : 'border-indigo-200/60'}">
                     <div class="flex items-center gap-1.5">
                         <span class="px-1.5 py-0.5 rounded text-[11px] font-black text-white shadow-2xs leading-none shrink-0" style="background-color: ${shiftBadgeBg}" title="${shiftBadgeTitle}">
                             ${shiftLabel}
                         </span>
-                        <div class="inline-flex rounded border border-slate-300 p-0.2 bg-white text-[9px] font-bold shadow-2xs shrink-0">
-                            <button type="button" onclick="updateCourseAssignment('${member.id}', 'isSplit', false)" class="px-1 py-0.2 rounded text-slate-500 hover:text-slate-800 transition leading-tight">終日</button>
+                        <div class="inline-flex rounded border border-slate-300 p-0.2 bg-white text-[9px] font-bold shadow-2xs shrink-0 ${isAnySplitLocked ? 'opacity-50' : ''}">
+                            <button type="button" ${isAnySplitLocked ? 'disabled' : ''} onclick="updateCourseAssignment('${member.id}', 'isSplit', false)" class="px-1 py-0.2 rounded text-slate-500 hover:text-slate-800 transition leading-tight ${isAnySplitLocked ? 'cursor-not-allowed' : ''}">終日</button>
                             <button type="button" class="px-1 py-0.2 rounded bg-indigo-600 text-white font-black shadow-2xs leading-tight">分割</button>
                         </div>
                     </div>
-                    <button type="button" onclick="clearCourseAssignment('${member.id}')" class="text-[10px] text-slate-400 hover:text-rose-600 font-bold transition px-1">✕ クリア</button>
+                    <button type="button" ${isAnySplitLocked ? 'disabled' : ''} onclick="clearCourseAssignment('${member.id}')" class="text-[10px] text-slate-400 hover:text-rose-600 font-bold transition px-1 ${isAnySplitLocked ? 'opacity-35 cursor-not-allowed' : ''}" title="${isAnySplitLocked ? 'ロック中のコースが含まれているためクリアできません' : 'この日の割当をクリア'}">✕ クリア</button>
                 </div>
                 <!-- 下段: 前半と後半を横2列並び -->
                 <div class="grid grid-cols-2 gap-1.5 items-center">
                     <!-- 前半 -->
-                    <div class="flex items-center gap-1 min-w-0">
+                    <div class="flex items-center gap-1 min-w-0 rounded p-0.5 ${isFirstLocked ? 'bg-orange-100/90 ring-1 ring-orange-400' : ''}">
                         <span class="text-[9px] font-black px-1 py-0.2 rounded bg-sky-100 text-sky-800 border border-sky-300 shrink-0">前</span>
                         <div ondragover="handleCourseDragOver(event)"
                              ondragleave="handleCourseDragLeave(event)"
@@ -928,31 +932,32 @@ function renderExpandedCell(member, dayInfo) {
                                 let slot1Bg = isFirstNG && !ca.firstHalf?.isTrainee ? 'bg-rose-600 text-white' : (r1.isRecent ? 'text-slate-950 font-black' : 'bg-sky-700 text-white');
                                 let slot1Style = (!isFirstNG || ca.firstHalf?.isTrainee) && r1.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
                                 return `
-                                <div draggable="true"
+                                <div draggable="${isFirstLocked ? 'false' : 'true'}"
                                      ondragstart="handleCourseDragStart(event, '${firstCrs.id}', '${member.id}', 'first')"
-                                     class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot1Bg} font-bold text-[10px] shadow-2xs cursor-grab select-none truncate"
+                                     class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot1Bg} font-bold text-[10px] shadow-2xs ${isFirstLocked ? 'cursor-not-allowed ring-2 ring-orange-400' : 'cursor-grab'} select-none truncate"
                                      style="${slot1Style}"
-                                     title="${firstCrs.name}${r1.days !== null ? ` (${r1.days}日ぶり)` : ''}">
+                                     title="${firstCrs.name}${r1.days !== null ? ` (${r1.days}日ぶり)` : ''}${isFirstLocked ? ' [🔒ロック中]' : ''}">
                                     <span class="truncate flex items-center gap-0.5">
+                                        ${isFirstLocked ? '<span class="text-[9px] shrink-0" title="ロック中">🔒</span>' : ''}
                                         <span>${firstCrs.name}</span>
                                         ${firstBlankBadge}
                                     </span>
-                                    <button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'first');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0">✕</button>
+                                    ${isFirstLocked ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'first');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0" title="前半のコース割当を解除">✕</button>`}
                                 </div>
                                 `;
                             })() : `
-                                <div class="w-full text-center text-[10px] font-bold ${isFocused ? 'text-indigo-700 bg-indigo-100/80 border-indigo-400' : 'text-slate-400 bg-sky-50/50 border-sky-300 hover:bg-sky-100/60'} border border-dashed rounded py-0.5 transition cursor-pointer select-none truncate">
-                                    ＋前半
+                                <div class="w-full text-center text-[10px] font-bold ${isFirstLocked ? 'text-orange-800 bg-orange-50 border-orange-400' : (isFocused ? 'text-indigo-700 bg-indigo-100/80 border-indigo-400' : 'text-slate-400 bg-sky-50/50 border-sky-300 hover:bg-sky-100/60')} border border-dashed rounded py-0.5 transition ${isFirstLocked ? 'cursor-not-allowed' : 'cursor-pointer'} select-none truncate">
+                                    ${isFirstLocked ? '🔒 ロック中' : '＋前半'}
                                 </div>
                             `}
                         </div>
-                        <label class="flex items-center px-0.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer select-none shrink-0 ${ca.firstHalf?.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500'}" title="前半同乗">
-                            <input type="checkbox" onchange="updateCourseAssignment('${member.id}', 'firstHalf.isTrainee', this.checked)" ${ca.firstHalf?.isTrainee ? 'checked' : ''} class="w-2.5 h-2.5 text-amber-600 rounded">
+                        <label class="flex items-center px-0.5 py-0.5 rounded border text-[9px] font-bold ${isFirstLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} select-none shrink-0 ${ca.firstHalf?.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500'}" title="前半同乗">
+                            <input type="checkbox" ${isFirstLocked ? 'disabled' : ''} onchange="updateCourseAssignment('${member.id}', 'firstHalf.isTrainee', this.checked)" ${ca.firstHalf?.isTrainee ? 'checked' : ''} class="w-2.5 h-2.5 text-amber-600 rounded">
                             <span class="text-[8px]">🎓</span>
                         </label>
                     </div>
                     <!-- 後半 -->
-                    <div class="flex items-center gap-1 min-w-0">
+                    <div class="flex items-center gap-1 min-w-0 rounded p-0.5 ${isSecondLocked ? 'bg-orange-100/90 ring-1 ring-orange-400' : ''}">
                         <span class="text-[9px] font-black px-1 py-0.2 rounded bg-indigo-100 text-indigo-800 border border-indigo-300 shrink-0">後</span>
                         <div ondragover="handleCourseDragOver(event)"
                              ondragleave="handleCourseDragLeave(event)"
@@ -964,26 +969,27 @@ function renderExpandedCell(member, dayInfo) {
                                 let slot2Bg = isSecondNG && !ca.secondHalf?.isTrainee ? 'bg-rose-600 text-white' : (r2.isRecent ? 'text-slate-950 font-black' : 'bg-indigo-700 text-white');
                                 let slot2Style = (!isSecondNG || ca.secondHalf?.isTrainee) && r2.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
                                 return `
-                                <div draggable="true"
+                                <div draggable="${isSecondLocked ? 'false' : 'true'}"
                                      ondragstart="handleCourseDragStart(event, '${secondCrs.id}', '${member.id}', 'second')"
-                                     class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot2Bg} font-bold text-[10px] shadow-2xs cursor-grab select-none truncate"
+                                     class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot2Bg} font-bold text-[10px] shadow-2xs ${isSecondLocked ? 'cursor-not-allowed ring-2 ring-orange-400' : 'cursor-grab'} select-none truncate"
                                      style="${slot2Style}"
-                                     title="${secondCrs.name}${r2.days !== null ? ` (${r2.days}日ぶり)` : ''}">
+                                     title="${secondCrs.name}${r2.days !== null ? ` (${r2.days}日ぶり)` : ''}${isSecondLocked ? ' [🔒ロック中]' : ''}">
                                     <span class="truncate flex items-center gap-0.5">
+                                        ${isSecondLocked ? '<span class="text-[9px] shrink-0" title="ロック中">🔒</span>' : ''}
                                         <span>${secondCrs.name}</span>
                                         ${secondBlankBadge}
                                     </span>
-                                    <button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'second');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0">✕</button>
+                                    ${isSecondLocked ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'second');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0" title="後半のコース割当を解除">✕</button>`}
                                 </div>
                                 `;
                             })() : `
-                                <div class="w-full text-center text-[10px] font-bold ${isFocused ? 'text-indigo-700 bg-indigo-100/80 border-indigo-400' : 'text-slate-400 bg-indigo-50/50 border-indigo-300 hover:bg-indigo-100/60'} border border-dashed rounded py-0.5 transition cursor-pointer select-none truncate">
-                                    ＋後半
+                                <div class="w-full text-center text-[10px] font-bold ${isSecondLocked ? 'text-orange-800 bg-orange-50 border-orange-400' : (isFocused ? 'text-indigo-700 bg-indigo-100/80 border-indigo-400' : 'text-slate-400 bg-indigo-50/50 border-indigo-300 hover:bg-indigo-100/60')} border border-dashed rounded py-0.5 transition ${isSecondLocked ? 'cursor-not-allowed' : 'cursor-pointer'} select-none truncate">
+                                    ${isSecondLocked ? '🔒 ロック中' : '＋後半'}
                                 </div>
                             `}
                         </div>
-                        <label class="flex items-center px-0.5 py-0.5 rounded border text-[9px] font-bold cursor-pointer select-none shrink-0 ${ca.secondHalf?.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500'}" title="後半同乗">
-                            <input type="checkbox" onchange="updateCourseAssignment('${member.id}', 'secondHalf.isTrainee', this.checked)" ${ca.secondHalf?.isTrainee ? 'checked' : ''} class="w-2.5 h-2.5 text-amber-600 rounded">
+                        <label class="flex items-center px-0.5 py-0.5 rounded border text-[9px] font-bold ${isSecondLocked ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'} select-none shrink-0 ${ca.secondHalf?.isTrainee ? 'bg-amber-100 border-amber-300 text-amber-900 ring-1 ring-amber-400' : 'bg-white border-slate-200 text-slate-500'}" title="後半同乗">
+                            <input type="checkbox" ${isSecondLocked ? 'disabled' : ''} onchange="updateCourseAssignment('${member.id}', 'secondHalf.isTrainee', this.checked)" ${ca.secondHalf?.isTrainee ? 'checked' : ''} class="w-2.5 h-2.5 text-amber-600 rounded">
                             <span class="text-[8px]">🎓</span>
                         </label>
                     </div>
