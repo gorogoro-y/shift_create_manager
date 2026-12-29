@@ -317,7 +317,7 @@ async function saveMasterToCloud(isSilent = false) {
     }
 }
 
-// マス単位・セル単位のピンポイント送信
+// マス単位・セル単位のピンポイント送信（Firestore 4万インデックス上限回避のためJSON文字列で保存）
 async function syncSingleCellToCloud(key, cellData) {
     if (!isCloudConnected || !currentUser || !db || isSyncingFromCloud) return;
 
@@ -327,18 +327,16 @@ async function syncSingleCellToCloud(key, cellData) {
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthDocId);
 
         if (cellData === undefined || cellData === null) {
-            await updateDoc(shiftRef, {
-                [`schedule.${key}`]: deleteField(),
-                updatedAt: new Date().toISOString()
-            });
+            if (state.schedule) delete state.schedule[key];
         } else {
-            await setDoc(shiftRef, {
-                schedule: {
-                    [key]: cellData
-                },
-                updatedAt: new Date().toISOString()
-            }, { merge: true });
+            if (!state.schedule) state.schedule = {};
+            state.schedule[key] = cellData;
         }
+
+        await setDoc(shiftRef, {
+            schedule: JSON.stringify(state.schedule || {}),
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
 
         updateCloudStatus('同期完了', 'success');
     } catch (err) {
@@ -347,7 +345,7 @@ async function syncSingleCellToCloud(key, cellData) {
     }
 }
 
-// コース割当のピンポイント送信
+// コース割当のピンポイント送信（Firestore 4万インデックス上限回避のためJSON文字列で保存）
 async function syncSingleCourseAssignmentToCloud(key, assignmentData) {
     if (!isCloudConnected || !currentUser || !db || isSyncingFromCloud) return;
 
@@ -357,18 +355,16 @@ async function syncSingleCourseAssignmentToCloud(key, assignmentData) {
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthDocId);
 
         if (assignmentData === undefined || assignmentData === null) {
-            await updateDoc(shiftRef, {
-                [`courseAssignments.${key}`]: deleteField(),
-                updatedAt: new Date().toISOString()
-            });
+            if (state.courseAssignments) delete state.courseAssignments[key];
         } else {
-            await setDoc(shiftRef, {
-                courseAssignments: {
-                    [key]: assignmentData
-                },
-                updatedAt: new Date().toISOString()
-            }, { merge: true });
+            if (!state.courseAssignments) state.courseAssignments = {};
+            state.courseAssignments[key] = assignmentData;
         }
+
+        await setDoc(shiftRef, {
+            courseAssignments: JSON.stringify(state.courseAssignments || {}),
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
 
         updateCloudStatus('同期完了', 'success');
     } catch (err) {
@@ -432,31 +428,23 @@ async function syncBatchCellsToCloud(cellUpdates) {
         const monthDocId = `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthDocId);
 
-        const payload = {};
-        for (const [k, v] of Object.entries(cellUpdates)) {
+        if (!state.schedule) state.schedule = {};
+        for (const [k, v] of Object.entries(cellUpdates || {})) {
             if (v === null || v === undefined) {
-                payload[`schedule.${k}`] = deleteField();
+                delete state.schedule[k];
             } else {
-                payload[`schedule.${k}`] = v;
+                state.schedule[k] = v;
             }
         }
-        payload.updatedAt = new Date().toISOString();
 
-        await updateDoc(shiftRef, payload);
+        await setDoc(shiftRef, {
+            schedule: JSON.stringify(state.schedule || {}),
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
         updateCloudStatus('同期完了', 'success');
     } catch (err) {
-        try {
-            const monthDocId = `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
-            const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthDocId);
-            await setDoc(shiftRef, {
-                schedule: cellUpdates,
-                updatedAt: new Date().toISOString()
-            }, { merge: true });
-            updateCloudStatus('同期完了', 'success');
-        } catch (e2) {
-            console.error('Batch sync error:', e2);
-            updateCloudStatus('同期エラー', 'error');
-        }
+        console.error('Batch sync error:', err);
+        updateCloudStatus('同期エラー', 'error');
     }
 }
 
@@ -471,11 +459,11 @@ async function saveCurrentMonthShiftToCloud(isSilent = false) {
         await setDoc(shiftRef, {
             year: state.currentYear,
             month: state.currentMonth,
-            schedule: state.schedule,
-            dailyRequired: state.dailyRequired,
+            schedule: JSON.stringify(state.schedule || {}),
+            dailyRequired: state.dailyRequired || {},
             dailyEvents: state.dailyEvents || {},
-            courseAssignments: state.courseAssignments,
-            actualWorkTimes: state.actualWorkTimes || {},
+            courseAssignments: JSON.stringify(state.courseAssignments || {}),
+            actualWorkTimes: JSON.stringify(state.actualWorkTimes || {}),
             updatedAt: new Date().toISOString()
         }, { merge: true });
 
@@ -496,22 +484,19 @@ async function syncActualWorkTimesToCloud(updates) {
         const monthDocId = `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthDocId);
 
-        const payload = {};
+        if (!state.actualWorkTimes) state.actualWorkTimes = {};
         for (const [k, v] of Object.entries(updates)) {
             if (v === null || v === undefined) {
-                payload[`actualWorkTimes.${k}`] = deleteField();
+                delete state.actualWorkTimes[k];
             } else {
-                payload[`actualWorkTimes.${k}`] = v;
+                state.actualWorkTimes[k] = v;
             }
         }
-        payload.updatedAt = new Date().toISOString();
 
-        try {
-            await updateDoc(shiftRef, payload);
-        } catch (updateErr) {
-            // 月ドキュメントが未作成の場合は丸ごと作成保存
-            await saveCurrentMonthShiftToCloud(true);
-        }
+        await setDoc(shiftRef, {
+            actualWorkTimes: JSON.stringify(state.actualWorkTimes || {}),
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
 
         updateCloudStatus('同期完了', 'success');
     } catch (err) {
@@ -665,7 +650,7 @@ async function saveMigratedMonthAssignments(monthKey, courseAssignments) {
     if (isCloudConnected && currentUser && db) {
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthKey);
         await setDoc(shiftRef, {
-            courseAssignments: courseAssignments,
+            courseAssignments: JSON.stringify(courseAssignments || {}),
             updatedAt: new Date().toISOString()
         }, { merge: true });
     }
@@ -702,11 +687,11 @@ async function restoreFullMonthShiftToCloud(monthKey, monthData) {
     if (isCloudConnected && currentUser && db) {
         const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthKey);
         await setDoc(shiftRef, {
-            schedule,
+            schedule: JSON.stringify(schedule),
             dailyRequired,
             dailyEvents,
-            courseAssignments,
-            actualWorkTimes,
+            courseAssignments: JSON.stringify(courseAssignments),
+            actualWorkTimes: JSON.stringify(actualWorkTimes),
             updatedAt: new Date().toISOString()
         });
     }
