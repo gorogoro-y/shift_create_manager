@@ -25,9 +25,10 @@ let shiftDocUnsubscribe = null;
 let masterDocUnsubscribe = null;
 let isCloudConnected = false;
 let isSyncingFromCloud = false;
+let hasLoadedMasterFromCloud = false;
 
 
-let doc, getDoc, setDoc, updateDoc, deleteField, onSnapshot;
+let doc, getDoc, setDoc, updateDoc, deleteField, onSnapshot, collection, getDocs;
 let signInWithPopup, signOut, onAuthStateChanged, GoogleAuthProvider;
 
 function updateCloudStatus(statusText, type = 'normal') {
@@ -72,6 +73,8 @@ async function initFirebase() {
         updateDoc = fbFirestoreModule.updateDoc;
         deleteField = fbFirestoreModule.deleteField;
         onSnapshot = fbFirestoreModule.onSnapshot;
+        collection = fbFirestoreModule.collection;
+        getDocs = fbFirestoreModule.getDocs;
 
         app = initializeApp(firebaseConfig);
         auth = getAuth(app);
@@ -99,6 +102,7 @@ async function initFirebase() {
             } else {
                 currentUser = null;
                 isCloudConnected = false;
+                hasLoadedMasterFromCloud = false;
                 if (masterDocUnsubscribe) { masterDocUnsubscribe(); masterDocUnsubscribe = null; }
                 if (shiftDocUnsubscribe) { shiftDocUnsubscribe(); shiftDocUnsubscribe = null; }
                 hideAuthUserBar();
@@ -203,6 +207,9 @@ function listenToMasterConfig() {
             if (data.colorTypes && Array.isArray(data.colorTypes)) state.colorTypes = data.colorTypes;
             if (data.staffAttributes && Array.isArray(data.staffAttributes)) state.staffAttributes = data.staffAttributes;
             if (data.courses && Array.isArray(data.courses)) state.courses = data.courses;
+            if (data.routes && Array.isArray(data.routes)) state.routes = data.routes;
+            if (data.courseVersions && Array.isArray(data.courseVersions)) state.courseVersions = data.courseVersions;
+            if (typeof ensureCourseVersions === 'function') ensureCourseVersions();
             if (data.courseGroups && Array.isArray(data.courseGroups)) state.courseGroups = data.courseGroups;
             if (data.holidayTypes && Array.isArray(data.holidayTypes)) state.holidayTypes = data.holidayTypes;
             if (data.generatorRules) state.generatorRules = { ...state.generatorRules, ...data.generatorRules };
@@ -210,9 +217,14 @@ function listenToMasterConfig() {
             if (data.courseHistoryAlertDays !== undefined) state.courseHistoryAlertDays = data.courseHistoryAlertDays;
             if (data.courseHistoryAlertColor) state.courseHistoryAlertColor = data.courseHistoryAlertColor;
             if (data.courseCompatData) state.courseCompatData = data.courseCompatData;
+            hasLoadedMasterFromCloud = true;
+            try {
+                localStorage.setItem('shift_app_state', JSON.stringify(state));
+            } catch (e) {}
             renderAll(false);
             isSyncingFromCloud = false;
         } else {
+            hasLoadedMasterFromCloud = true;
             saveMasterToCloud(true);
         }
     }, (error) => {
@@ -273,6 +285,10 @@ function listenToCurrentMonthShift() {
 
 async function saveMasterToCloud(isSilent = false) {
     if (!isCloudConnected || !currentUser || !db) return;
+    if (!hasLoadedMasterFromCloud) {
+        if (!isSilent) updateCloudStatus('同期完了待ち...', 'syncing');
+        return;
+    }
 
     try {
         const masterRef = doc(db, 'artifacts', appId, 'public', 'data', 'settings', 'master_config');
@@ -282,6 +298,8 @@ async function saveMasterToCloud(isSilent = false) {
             colorTypes: state.colorTypes,
             staffAttributes: state.staffAttributes,
             courses: state.courses,
+            routes: state.routes || [],
+            courseVersions: state.courseVersions || [],
             courseGroups: state.courseGroups || [],
             holidayTypes: state.holidayTypes || [],
             generatorRules: state.generatorRules,
@@ -567,3 +585,130 @@ async function fetchAdjacentMonthSchedules() {
         }
     }
 }
+
+// 全月のシフトドキュメントをクラウド（未接続時はローカル）から取得（バックアップ・一括移行用）
+async function fetchAllShiftMonthsData() {
+    const monthsMap = {};
+    const curKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+
+    // 1. ローカルキャッシュを先に収集
+    const localKeys = typeof getAllLocalShiftMonthKeys === 'function' ? getAllLocalShiftMonthKeys() : [curKey];
+    localKeys.forEach(mk => {
+        if (mk === curKey) {
+            monthsMap[mk] = {
+                schedule: JSON.parse(JSON.stringify(state.schedule || {})),
+                dailyRequired: JSON.parse(JSON.stringify(state.dailyRequired || {})),
+                dailyEvents: JSON.parse(JSON.stringify(state.dailyEvents || {})),
+                courseAssignments: JSON.parse(JSON.stringify(state.courseAssignments || {})),
+                actualWorkTimes: JSON.parse(JSON.stringify(state.actualWorkTimes || {})),
+                source: 'local'
+            };
+        } else {
+            let sched = {};
+            let ca = {};
+            let ev = {};
+            let wt = {};
+            try { sched = JSON.parse(localStorage.getItem(`shift_app_month_${mk}`) || '{}'); } catch (e) {}
+            try { ca = JSON.parse(localStorage.getItem(`shift_app_courses_${mk}`) || '{}'); } catch (e) {}
+            try { ev = JSON.parse(localStorage.getItem(`shift_app_events_${mk}`) || '{}'); } catch (e) {}
+            try { wt = JSON.parse(localStorage.getItem(`shift_app_worktimes_${mk}`) || '{}'); } catch (e) {}
+            monthsMap[mk] = {
+                schedule: sched,
+                dailyRequired: {},
+                dailyEvents: ev,
+                courseAssignments: ca,
+                actualWorkTimes: wt,
+                source: 'local'
+            };
+        }
+    });
+
+    // 2. クラウド接続中ならFirestoreの全月ドキュメントで上書きマージ
+    if (isCloudConnected && currentUser && db && collection && getDocs) {
+        const shiftsCol = collection(db, 'artifacts', appId, 'public', 'data', 'shifts');
+        const snap = await getDocs(shiftsCol);
+        snap.forEach(docSnap => {
+            const mk = docSnap.id;
+            if (!/^\d{4}-\d{2}$/.test(mk)) return;
+            const data = docSnap.data() || {};
+            const parseField = (val) => val ? (typeof val === 'string' ? JSON.parse(val) : val) : {};
+            monthsMap[mk] = {
+                schedule: parseField(data.schedule),
+                dailyRequired: parseField(data.dailyRequired),
+                dailyEvents: parseField(data.dailyEvents),
+                courseAssignments: parseField(data.courseAssignments),
+                actualWorkTimes: parseField(data.actualWorkTimes),
+                source: 'cloud'
+            };
+        });
+    }
+
+    return monthsMap;
+}
+window.fetchAllShiftMonthsData = fetchAllShiftMonthsData;
+
+// 一括移行済みコース割当を指定月に保存（ローカル＋Firestore）
+async function saveMigratedMonthAssignments(monthKey, courseAssignments) {
+    const curKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+    if (monthKey === curKey) {
+        state.courseAssignments = courseAssignments;
+    }
+    if (state.adjacentCourseAssignments && state.adjacentCourseAssignments[monthKey]) {
+        state.adjacentCourseAssignments[monthKey] = courseAssignments;
+    }
+    try {
+        localStorage.setItem(`shift_app_courses_${monthKey}`, JSON.stringify(courseAssignments));
+    } catch (e) {
+        console.warn('LocalStorage save warning for', monthKey, e);
+    }
+
+    if (isCloudConnected && currentUser && db) {
+        const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthKey);
+        await setDoc(shiftRef, {
+            courseAssignments: courseAssignments,
+            updatedAt: new Date().toISOString()
+        }, { merge: true });
+    }
+}
+window.saveMigratedMonthAssignments = saveMigratedMonthAssignments;
+
+// フルバックアップから指定月のシフトデータ一式を復元（ローカル＋Firestore）
+async function restoreFullMonthShiftToCloud(monthKey, monthData) {
+    if (!monthKey || !monthData) return;
+    const schedule = monthData.schedule || {};
+    const dailyRequired = monthData.dailyRequired || {};
+    const dailyEvents = monthData.dailyEvents || {};
+    const courseAssignments = monthData.courseAssignments || {};
+    const actualWorkTimes = monthData.actualWorkTimes || {};
+
+    const curKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+    if (monthKey === curKey) {
+        state.schedule = JSON.parse(JSON.stringify(schedule));
+        state.dailyRequired = JSON.parse(JSON.stringify(dailyRequired));
+        state.dailyEvents = JSON.parse(JSON.stringify(dailyEvents));
+        state.courseAssignments = JSON.parse(JSON.stringify(courseAssignments));
+        state.actualWorkTimes = JSON.parse(JSON.stringify(actualWorkTimes));
+    }
+
+    try {
+        localStorage.setItem(`shift_app_month_${monthKey}`, JSON.stringify(schedule));
+        localStorage.setItem(`shift_app_courses_${monthKey}`, JSON.stringify(courseAssignments));
+        localStorage.setItem(`shift_app_events_${monthKey}`, JSON.stringify(dailyEvents));
+        localStorage.setItem(`shift_app_worktimes_${monthKey}`, JSON.stringify(actualWorkTimes));
+    } catch (e) {
+        console.warn('LocalStorage restore warning for', monthKey, e);
+    }
+
+    if (isCloudConnected && currentUser && db) {
+        const shiftRef = doc(db, 'artifacts', appId, 'public', 'data', 'shifts', monthKey);
+        await setDoc(shiftRef, {
+            schedule,
+            dailyRequired,
+            dailyEvents,
+            courseAssignments,
+            actualWorkTimes,
+            updatedAt: new Date().toISOString()
+        });
+    }
+}
+window.restoreFullMonthShiftToCloud = restoreFullMonthShiftToCloud;

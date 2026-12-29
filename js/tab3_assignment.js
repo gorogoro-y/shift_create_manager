@@ -257,7 +257,8 @@ function changeAssignmentDay(delta) {
 
 function getAssignedCoursesMapForDate(dateStr) {
     const map = {};
-    state.courses.forEach(c => {
+    const dateCourses = typeof getCoursesForDate === 'function' ? getCoursesForDate(dateStr) : state.courses;
+    dateCourses.forEach(c => {
         map[c.id] = { full: [], first: [], second: [] };
     });
 
@@ -307,6 +308,19 @@ function handleCourseDragLeave(event) {
         target.classList.remove('drag-over-active', 'ring-2', 'ring-indigo-500', 'bg-indigo-50/80');
     }
 }
+
+function handleRouteDragStart(event, routeId, ownerCourseId = '', sourceMemberId = null, sourceSlot = null) {
+    const payload = {
+        type: 'route',
+        routeId: routeId,
+        courseId: ownerCourseId || '',
+        sourceMemberId: sourceMemberId,
+        sourceSlot: sourceSlot
+    };
+    event.dataTransfer.setData('text/plain', JSON.stringify(payload));
+    event.dataTransfer.effectAllowed = 'move';
+}
+window.handleRouteDragStart = handleRouteDragStart;
 
 function handleLockDragStart(event) {
     event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'lock_toggle' }));
@@ -364,8 +378,9 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         return;
     }
 
-    const { courseId, sourceMemberId, sourceSlot } = payload;
-    if (!courseId) return;
+    const { type, routeId, courseId, sourceMemberId, sourceSlot } = payload;
+    const isRouteDrop = (type === 'route' && !!routeId);
+    if (!isRouteDrop && !courseId) return;
 
     // 同じスタッフの同じ枠へのドロップはスキップ
     if (sourceMemberId === targetMemberId && sourceSlot === targetSlot) return;
@@ -387,19 +402,116 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         }
     }
 
-    const course = state.courses.find(c => c.id === courseId);
-    if (!course) return;
-
     const targetMember = state.members.find(m => m.id === targetMemberId);
     if (!targetMember) return;
 
-    // NGコース判定（教育フラグがONなら許可）
+    // 教育フラグ
     let isTargetTrainee = false;
     if (targetSlot === 'full') isTargetTrainee = !!targetCa.isTrainee;
     else if (targetSlot === 'first') isTargetTrainee = !!targetCa.firstHalf?.isTrainee;
     else if (targetSlot === 'second') isTargetTrainee = !!targetCa.secondHalf?.isTrainee;
 
-    const isTargetNG = targetMember.ngCourses && targetMember.ngCourses.includes(courseId);
+    // === 個別ルート（分割パレット）のドロップ処理 ===
+    if (isRouteDrop) {
+        if (targetSlot === 'full') {
+            if (typeof showMessageModal === 'function') {
+                showMessageModal("個別ルートは「分割」に切り替えて前半または後半へドロップしてください。");
+            }
+            return;
+        }
+        const routeObj = typeof getRouteById === 'function' ? getRouteById(routeId) : null;
+        const routeLabel = routeObj ? routeObj.name : routeId;
+
+        if (typeof isMemberRouteNG === 'function' && isMemberRouteNG(targetMember, routeId) && !isTargetTrainee) {
+            if (typeof showMessageModal === 'function') {
+                showMessageModal(`【担当不可（NGルート）】<br><strong>${targetMember.name}</strong> さんは「${routeLabel} (${routeId})」の担当不可に指定されています。<br><span class="text-xs text-slate-500 mt-1 block">※割り当てる場合は「🎓 同乗」にチェックを入れてください。</span>`);
+            }
+            return;
+        }
+
+        const prevTargetCourseId = targetSlot === 'first' ? (targetCa.firstHalf?.courseId || '') : (targetCa.secondHalf?.courseId || '');
+        const prevTargetRouteId = targetSlot === 'first' ? (targetCa.firstHalf?.routeId || '') : (targetCa.secondHalf?.routeId || '');
+
+        if (targetSlot === 'first') {
+            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', routeId: '', isTrainee: false };
+            targetCa.firstHalf.courseId = courseId || '';
+            targetCa.firstHalf.routeId = routeId;
+        } else {
+            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', routeId: '', isTrainee: false };
+            targetCa.secondHalf.courseId = courseId || '';
+            targetCa.secondHalf.routeId = routeId;
+        }
+
+        if (sourceMemberId) {
+            if (!isTargetTrainee) {
+                const sourceCa = getCourseAssignment(sourceMemberId, state.selectedAssignmentDate);
+                const sourceKey = `${state.selectedAssignmentDate}_${sourceMemberId}`;
+                if (sourceSlot === 'first') {
+                    if (!sourceCa.firstHalf) sourceCa.firstHalf = { courseId: '', routeId: '', isTrainee: false };
+                    sourceCa.firstHalf.courseId = prevTargetCourseId;
+                    sourceCa.firstHalf.routeId = prevTargetRouteId;
+                } else if (sourceSlot === 'second') {
+                    if (!sourceCa.secondHalf) sourceCa.secondHalf = { courseId: '', routeId: '', isTrainee: false };
+                    sourceCa.secondHalf.courseId = prevTargetCourseId;
+                    sourceCa.secondHalf.routeId = prevTargetRouteId;
+                }
+                state.courseAssignments[sourceKey] = sourceCa;
+                if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+                    syncSingleCourseAssignmentToCloud(sourceKey, sourceCa);
+                }
+            }
+        } else if (!isTargetTrainee) {
+            // パレットからのドロップ時：他スタッフの同じ分割ルート（通常乗務）を解除
+            state.members.forEach(m => {
+                if (m.id === targetMemberId) return;
+                const mCa = getCourseAssignment(m.id, state.selectedAssignmentDate);
+                const mKey = `${state.selectedAssignmentDate}_${m.id}`;
+                let changed = false;
+                if (mCa && mCa.isSplit) {
+                    if (mCa.firstHalf?.routeId === routeId && !mCa.firstHalf?.isTrainee && !mCa.firstHalf?.isLocked) {
+                        mCa.firstHalf.courseId = '';
+                        mCa.firstHalf.routeId = '';
+                        changed = true;
+                    }
+                    if (mCa.secondHalf?.routeId === routeId && !mCa.secondHalf?.isTrainee && !mCa.secondHalf?.isLocked) {
+                        mCa.secondHalf.courseId = '';
+                        mCa.secondHalf.routeId = '';
+                        changed = true;
+                    }
+                }
+                if (changed) {
+                    state.courseAssignments[mKey] = mCa;
+                    if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+                        syncSingleCourseAssignmentToCloud(mKey, mCa);
+                    }
+                }
+            });
+        }
+
+        state.courseAssignments[targetKey] = targetCa;
+        if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+            syncSingleCourseAssignmentToCloud(targetKey, targetCa);
+        }
+        saveData();
+        renderAll();
+        return;
+    }
+
+    // === 通常コースのドロップ処理 ===
+    const course = typeof findCourseForDate === 'function'
+        ? findCourseForDate(courseId, state.selectedAssignmentDate)
+        : state.courses.find(c => c.id === courseId);
+    if (!course) return;
+
+    // NGコース判定（裏ID基準・教育フラグがONなら許可）
+    const ngStatus = typeof getMemberCourseNGStatus === 'function'
+        ? getMemberCourseNGStatus(targetMember, course, state.selectedAssignmentDate)
+        : { isNG: !!(targetMember.ngCourses && targetMember.ngCourses.includes(courseId)), firstNG: false, secondNG: false };
+    let isTargetNG = false;
+    if (targetSlot === 'full') isTargetNG = ngStatus.isNG;
+    else if (targetSlot === 'first') isTargetNG = ngStatus.firstNG;
+    else if (targetSlot === 'second') isTargetNG = ngStatus.secondNG;
+
     if (isTargetNG && !isTargetTrainee) {
         if (typeof showMessageModal === 'function') {
             showMessageModal(`【担当不可（NGコース）】<br><strong>${targetMember.name}</strong> さんは「${course.name}」の担当不可に指定されています。<br><span class="text-xs text-slate-500 mt-1 block">※このコースを割り当てる場合は「🎓 教育・同乗」にチェックを入れてください。</span>`);
@@ -409,11 +521,25 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         return;
     }
 
-    // ターゲットスロットの現在のコース
+    const courseRouteIds = typeof getCourseRouteIds === 'function' ? getCourseRouteIds(course, state.selectedAssignmentDate) : [];
+    const slotRouteIdForTarget = targetSlot === 'first'
+        ? (courseRouteIds[0] || '')
+        : (targetSlot === 'second' ? (courseRouteIds.length > 1 ? courseRouteIds[1] : (courseRouteIds[0] || '')) : '');
+
+    // ターゲットスロットの現在のコース・裏ID
     let targetCurrentCourseId = '';
-    if (targetSlot === 'full') targetCurrentCourseId = targetCa.courseId || '';
-    else if (targetSlot === 'first') targetCurrentCourseId = targetCa.firstHalf?.courseId || '';
-    else if (targetSlot === 'second') targetCurrentCourseId = targetCa.secondHalf?.courseId || '';
+    let targetCurrentRouteIds = [];
+    let targetCurrentRouteId = '';
+    if (targetSlot === 'full') {
+        targetCurrentCourseId = targetCa.courseId || '';
+        targetCurrentRouteIds = Array.isArray(targetCa.routeIds) ? [...targetCa.routeIds] : [];
+    } else if (targetSlot === 'first') {
+        targetCurrentCourseId = targetCa.firstHalf?.courseId || '';
+        targetCurrentRouteId = targetCa.firstHalf?.routeId || '';
+    } else if (targetSlot === 'second') {
+        targetCurrentCourseId = targetCa.secondHalf?.courseId || '';
+        targetCurrentRouteId = targetCa.secondHalf?.routeId || '';
+    }
 
     // パターン1: スタッフ間でのドラッグ＆ドロップ（交換または同乗追加）
     if (sourceMemberId) {
@@ -423,12 +549,15 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         // ターゲットへ配置
         if (targetSlot === 'full') {
             targetCa.courseId = courseId;
+            targetCa.routeIds = [...courseRouteIds];
         } else if (targetSlot === 'first') {
-            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', isTrainee: false };
+            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', routeId: '', isTrainee: false };
             targetCa.firstHalf.courseId = courseId;
+            targetCa.firstHalf.routeId = slotRouteIdForTarget;
         } else if (targetSlot === 'second') {
-            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', isTrainee: false };
+            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', routeId: '', isTrainee: false };
             targetCa.secondHalf.courseId = courseId;
+            targetCa.secondHalf.routeId = slotRouteIdForTarget;
         }
 
         // ターゲットが教育・同乗（isTargetTrainee）でない場合のみ、ソース側をスワップ・移動処理
@@ -436,12 +565,17 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         if (!isTargetTrainee) {
             if (sourceSlot === 'full') {
                 sourceCa.courseId = targetCurrentCourseId;
+                sourceCa.routeIds = targetCurrentCourseId
+                    ? (targetCurrentRouteIds.length > 0 ? targetCurrentRouteIds : (typeof getCourseRouteIds === 'function' ? getCourseRouteIds(targetCurrentCourseId, state.selectedAssignmentDate) : []))
+                    : [];
             } else if (sourceSlot === 'first') {
-                if (!sourceCa.firstHalf) sourceCa.firstHalf = { courseId: '', isTrainee: false };
+                if (!sourceCa.firstHalf) sourceCa.firstHalf = { courseId: '', routeId: '', isTrainee: false };
                 sourceCa.firstHalf.courseId = targetCurrentCourseId;
+                sourceCa.firstHalf.routeId = targetCurrentRouteId;
             } else if (sourceSlot === 'second') {
-                if (!sourceCa.secondHalf) sourceCa.secondHalf = { courseId: '', isTrainee: false };
+                if (!sourceCa.secondHalf) sourceCa.secondHalf = { courseId: '', routeId: '', isTrainee: false };
                 sourceCa.secondHalf.courseId = targetCurrentCourseId;
+                sourceCa.secondHalf.routeId = targetCurrentRouteId;
             }
             state.courseAssignments[sourceKey] = sourceCa;
             if (typeof syncSingleCourseAssignmentToCloud === 'function') {
@@ -466,20 +600,23 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
 
                 if (!mCa.isSplit) {
                     // 通常スタッフ（!mCa.isTrainee）の場合のみ解除（同乗教育生は解除しない）
-                    if (mCa.courseId === courseId && !mCa.isTrainee) {
+                    if (mCa.courseId === courseId && !mCa.isTrainee && !mCa.isLocked) {
                         mCa.courseId = '';
+                        mCa.routeIds = [];
                         changed = true;
                     }
                 } else {
                     if (targetSlot === 'full' || targetSlot === 'first') {
-                        if (mCa.firstHalf?.courseId === courseId && !mCa.firstHalf?.isTrainee) {
+                        if (mCa.firstHalf?.courseId === courseId && !mCa.firstHalf?.isTrainee && !mCa.firstHalf?.isLocked) {
                             mCa.firstHalf.courseId = '';
+                            mCa.firstHalf.routeId = '';
                             changed = true;
                         }
                     }
                     if (targetSlot === 'full' || targetSlot === 'second') {
-                        if (mCa.secondHalf?.courseId === courseId && !mCa.secondHalf?.isTrainee) {
+                        if (mCa.secondHalf?.courseId === courseId && !mCa.secondHalf?.isTrainee && !mCa.secondHalf?.isLocked) {
                             mCa.secondHalf.courseId = '';
+                            mCa.secondHalf.routeId = '';
                             changed = true;
                         }
                     }
@@ -497,12 +634,15 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
         // ターゲットへ配置
         if (targetSlot === 'full') {
             targetCa.courseId = courseId;
+            targetCa.routeIds = [...courseRouteIds];
         } else if (targetSlot === 'first') {
-            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', isTrainee: false };
+            if (!targetCa.firstHalf) targetCa.firstHalf = { courseId: '', routeId: '', isTrainee: false };
             targetCa.firstHalf.courseId = courseId;
+            targetCa.firstHalf.routeId = slotRouteIdForTarget;
         } else if (targetSlot === 'second') {
-            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', isTrainee: false };
+            if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', routeId: '', isTrainee: false };
             targetCa.secondHalf.courseId = courseId;
+            targetCa.secondHalf.routeId = slotRouteIdForTarget;
         }
 
         state.courseAssignments[targetKey] = targetCa;
@@ -528,10 +668,17 @@ function clearCourseSlot(memberId, slot) {
 
     if (slot === 'full') {
         ca.courseId = '';
+        ca.routeIds = [];
     } else if (slot === 'first') {
-        if (ca.firstHalf) ca.firstHalf.courseId = '';
+        if (ca.firstHalf) {
+            ca.firstHalf.courseId = '';
+            ca.firstHalf.routeId = '';
+        }
     } else if (slot === 'second') {
-        if (ca.secondHalf) ca.secondHalf.courseId = '';
+        if (ca.secondHalf) {
+            ca.secondHalf.courseId = '';
+            ca.secondHalf.routeId = '';
+        }
     }
 
     state.courseAssignments[key] = ca;
@@ -555,10 +702,15 @@ function renderDraggableCourseChip(crs, assignedMap, isGroup = false) {
 
     let blankDaysBadge = '';
     let isNGForFocused = false;
+    let partialNgLabel = '';
 
     if (focusedMember) {
-        const ngList = focusedMember.ngCourses || [];
-        isNGForFocused = ngList.includes(crs.id);
+        const ngSt = typeof getMemberCourseNGStatus === 'function'
+            ? getMemberCourseNGStatus(focusedMember, crs, state.selectedAssignmentDate)
+            : { mode: (focusedMember.ngCourses || []).includes(crs.id) ? 'both_ng' : 'ok', isNG: (focusedMember.ngCourses || []).includes(crs.id) };
+        isNGForFocused = ngSt.isNG;
+        if (ngSt.mode === 'first_ng') partialNgLabel = '前✕';
+        else if (ngSt.mode === 'second_ng') partialNgLabel = '後✕';
         const info = getCourseBlankDisplayInfo(focusedMember.id, crs.id, state.selectedAssignmentDate, false);
         if (info.isAlert) {
             // 20日以上または90日以上/未経験（薄黄色バッジ）
@@ -582,8 +734,10 @@ function renderDraggableCourseChip(crs, assignedMap, isGroup = false) {
     const staffText = staffLabels.join(' / ');
 
     // NGコース時のグレーアウト用クラス
-    const ngClass = isNGForFocused ? 'opacity-40 grayscale bg-slate-100 border-slate-300' : '';
-    const ngBadge = isNGForFocused ? '<span class="text-[9px] px-1 bg-slate-300 text-slate-700 rounded font-black shrink-0">✕不可</span>' : '';
+    const ngClass = isNGForFocused ? 'opacity-45 grayscale bg-slate-100 border-slate-300' : '';
+    const ngBadge = partialNgLabel
+        ? `<span class="text-[9px] px-1 ${partialNgLabel === '前✕' ? 'bg-rose-200 text-rose-900' : 'bg-sky-200 text-sky-900'} rounded font-black shrink-0">${partialNgLabel}</span>`
+        : (isNGForFocused ? '<span class="text-[9px] px-1 bg-slate-300 text-slate-700 rounded font-black shrink-0">✕不可</span>' : '');
 
     if (isAnyAssigned) {
         return `
@@ -630,7 +784,9 @@ function renderCollapsedCell(memberId, dayInfo) {
 
     const findName = (cid) => {
         if (!cid) return '';
-        const c = state.courses.find(item => item.id === cid || item.name === cid);
+        const c = typeof findCourseForDate === 'function'
+            ? findCourseForDate(cid, dayInfo.dateStr)
+            : state.courses.find(item => item.id === cid || item.name === cid);
         return c ? c.name.replace('コース', '') : cid.replace('コース', '');
     };
 
@@ -641,14 +797,25 @@ function renderCollapsedCell(memberId, dayInfo) {
 
     if (ca) {
         if (ca.isSplit) {
-            const c1 = findName(ca.firstHalf?.courseId);
-            const c2 = findName(ca.secondHalf?.courseId);
+            const rawC1 = typeof getSplitSlotDisplayName === 'function' ? getSplitSlotDisplayName(ca.firstHalf, dayInfo.dateStr) : findName(ca.firstHalf?.courseId);
+            const rawC2 = typeof getSplitSlotDisplayName === 'function' ? getSplitSlotDisplayName(ca.secondHalf, dayInfo.dateStr) : findName(ca.secondHalf?.courseId);
+            const c1 = rawC1 ? rawC1.replace('コース', '') : '';
+            const c2 = rawC2 ? rawC2.replace('コース', '') : '';
             if (ca.firstHalf?.isTrainee || ca.secondHalf?.isTrainee) isTrainee = true;
 
             if (c1 || c2) {
                 courseText = `${c1 || '-'}/${c2 || '-'}`;
-                const r1 = ca.firstHalf?.courseId ? isCourseRecentRun(memberId, ca.firstHalf.courseId, dayInfo.dateStr) : { isRecent: false, days: null };
-                const r2 = ca.secondHalf?.courseId ? isCourseRecentRun(memberId, ca.secondHalf.courseId, dayInfo.dateStr) : { isRecent: false, days: null };
+                const checkSlotRecent = (slotObj) => {
+                    if (!slotObj) return { isRecent: false, days: null };
+                    if (slotObj.routeId && typeof getRouteBlankDays === 'function') {
+                        const d = getRouteBlankDays(memberId, slotObj.routeId, dayInfo.dateStr, false);
+                        const th = state.courseHistoryRecentDays !== undefined ? Number(state.courseHistoryRecentDays) : 7;
+                        return { isRecent: d !== null && d !== undefined && d <= th, days: d };
+                    }
+                    return slotObj.courseId ? isCourseRecentRun(memberId, slotObj.courseId, dayInfo.dateStr) : { isRecent: false, days: null };
+                };
+                const r1 = checkSlotRecent(ca.firstHalf);
+                const r2 = checkSlotRecent(ca.secondHalf);
 
                 const s1 = r1.isRecent ? `background-color: ${recentColor}; color: #000000; font-weight: 900; padding: 0.5px 2px; border-radius: 2px;` : '';
                 const s2 = r2.isRecent ? `background-color: ${recentColor}; color: #000000; font-weight: 900; padding: 0.5px 2px; border-radius: 2px;` : '';
@@ -809,8 +976,8 @@ function renderExpandedCell(member, dayInfo) {
 
     let slotHtml = '';
     if (!ca.isSplit) {
-        const currentCrs = ca.courseId ? (state.courses.find(c => c.id === ca.courseId || c.name === ca.courseId) || { id: ca.courseId, name: ca.courseId }) : null;
-        const isNG = currentCrs && ngCourses.includes(currentCrs.id);
+        const currentCrs = ca.courseId ? ((typeof findCourseForDate === 'function' ? findCourseForDate(ca.courseId, dayInfo.dateStr) : state.courses.find(c => c.id === ca.courseId || c.name === ca.courseId)) || { id: ca.courseId, name: ca.courseId }) : null;
+        const isNG = currentCrs && (typeof getMemberCourseNGStatus === 'function' ? getMemberCourseNGStatus(member, currentCrs, dayInfo.dateStr).isNG : ngCourses.includes(currentCrs.id));
 
         let blankBadge = '';
         if (currentCrs) {
@@ -879,24 +1046,40 @@ function renderExpandedCell(member, dayInfo) {
             </div>
         `;
     } else {
-        const firstCrs = ca.firstHalf?.courseId ? (state.courses.find(c => c.id === ca.firstHalf.courseId || c.name === ca.firstHalf.courseId) || { id: ca.firstHalf.courseId, name: ca.firstHalf.courseId }) : null;
-        const secondCrs = ca.secondHalf?.courseId ? (state.courses.find(c => c.id === ca.secondHalf.courseId || c.name === ca.secondHalf.courseId) || { id: ca.secondHalf.courseId, name: ca.secondHalf.courseId }) : null;
-        const isFirstNG = firstCrs && ngCourses.includes(firstCrs.id);
-        const isSecondNG = secondCrs && ngCourses.includes(secondCrs.id);
+        const buildSplitSlotMeta = (slotObj, slotKind) => {
+            if (!slotObj || (!slotObj.routeId && !slotObj.courseId)) return null;
+            const routeId = slotObj.routeId || '';
+            const courseId = slotObj.courseId || '';
+            const name = typeof getSplitSlotDisplayName === 'function'
+                ? getSplitSlotDisplayName(slotObj, dayInfo.dateStr)
+                : (courseId || routeId);
+            let isNG = false;
+            if (routeId && typeof isMemberRouteNG === 'function') {
+                isNG = isMemberRouteNG(member, routeId);
+            } else if (courseId) {
+                const st = typeof getMemberCourseNGStatus === 'function' ? getMemberCourseNGStatus(member, courseId, dayInfo.dateStr) : { isNG: ngCourses.includes(courseId), firstNG: ngCourses.includes(courseId), secondNG: ngCourses.includes(courseId) };
+                isNG = slotKind === 'first' ? st.firstNG : st.secondNG;
+            }
+            let days = 999;
+            if (routeId && typeof getRouteBlankDays === 'function') {
+                days = getRouteBlankDays(member.id, routeId, dayInfo.dateStr, false);
+            } else if (courseId) {
+                days = getCourseBlankDays(member.id, courseId, dayInfo.dateStr, false);
+            }
+            const text = (days === null || days === undefined || days >= 90) ? '-' : String(Number(days));
+            const isAlert = (days === null || days === undefined || days >= 90 || Number(days) >= alertDays);
+            const recentThreshold = state.courseHistoryRecentDays !== undefined ? Number(state.courseHistoryRecentDays) : 7;
+            const isRecent = (days !== null && days !== undefined && Number(days) <= recentThreshold);
+            const bStyle = isAlert ? `background-color: ${alertColor}; color: #78350f;` : 'background-color: rgba(255,255,255,0.25); color: #ffffff;';
+            const blankBadge = `<span class="text-[8px] px-0.8 py-0.2 rounded font-black shadow-2xs shrink-0" style="${bStyle}" title="${text === '-' ? '90日以上/未経験' : text + '日ぶり'}">${text}</span>`;
+            const dragCall = routeId
+                ? `handleRouteDragStart(event, '${routeId}', '${courseId}', '${member.id}', '${slotKind}')`
+                : `handleCourseDragStart(event, '${courseId}', '${member.id}', '${slotKind}')`;
+            return { name, routeId, courseId, isNG, isRecent, days: (days !== null && days !== undefined && days < 999) ? Number(days) : null, blankBadge, dragCall };
+        };
 
-        let firstBlankBadge = '';
-        if (firstCrs) {
-            const info1 = getCourseBlankDisplayInfo(member.id, firstCrs.id, dayInfo.dateStr, false);
-            const bStyle1 = info1.isAlert ? `background-color: ${alertColor}; color: #78350f;` : 'background-color: rgba(255,255,255,0.25); color: #ffffff;';
-            firstBlankBadge = `<span class="text-[8px] px-0.8 py-0.2 rounded font-black shadow-2xs shrink-0" style="${bStyle1}" title="${info1.text === '-' ? '90日以上/未経験' : info1.text + '日ぶり'}">${info1.text}</span>`;
-        }
-
-        let secondBlankBadge = '';
-        if (secondCrs) {
-            const info2 = getCourseBlankDisplayInfo(member.id, secondCrs.id, dayInfo.dateStr, false);
-            const bStyle2 = info2.isAlert ? `background-color: ${alertColor}; color: #78350f;` : 'background-color: rgba(255,255,255,0.25); color: #ffffff;';
-            secondBlankBadge = `<span class="text-[8px] px-0.8 py-0.2 rounded font-black shadow-2xs shrink-0" style="${bStyle2}" title="${info2.text === '-' ? '90日以上/未経験' : info2.text + '日ぶり'}">${info2.text}</span>`;
-        }
+        const firstMeta = buildSplitSlotMeta(ca.firstHalf, 'first');
+        const secondMeta = buildSplitSlotMeta(ca.secondHalf, 'second');
 
         const isFirstLocked = !!ca.firstHalf?.isLocked;
         const isSecondLocked = !!ca.secondHalf?.isLocked;
@@ -927,20 +1110,19 @@ function renderExpandedCell(member, dayInfo) {
                              ondrop="handleCourseDrop(event, '${member.id}', 'first')"
                              onclick="setFocusedAssignmentMember('${member.id}')"
                              class="flex-1 min-w-0 min-h-[26px] p-0.2 rounded transition flex items-center cursor-pointer ${isFocused ? 'ring-2 ring-indigo-400 bg-indigo-50/50' : ''}">
-                            ${firstCrs ? (() => {
-                                const r1 = isCourseRecentRun(member.id, firstCrs.id, dayInfo.dateStr);
-                                let slot1Bg = isFirstNG && !ca.firstHalf?.isTrainee ? 'bg-rose-600 text-white' : (r1.isRecent ? 'text-slate-950 font-black' : 'bg-sky-700 text-white');
-                                let slot1Style = (!isFirstNG || ca.firstHalf?.isTrainee) && r1.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
+                            ${firstMeta ? (() => {
+                                let slot1Bg = firstMeta.isNG && !ca.firstHalf?.isTrainee ? 'bg-rose-600 text-white' : (firstMeta.isRecent ? 'text-slate-950 font-black' : 'bg-sky-700 text-white');
+                                let slot1Style = (!firstMeta.isNG || ca.firstHalf?.isTrainee) && firstMeta.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
                                 return `
                                 <div draggable="${isFirstLocked ? 'false' : 'true'}"
-                                     ondragstart="handleCourseDragStart(event, '${firstCrs.id}', '${member.id}', 'first')"
+                                     ondragstart="${firstMeta.dragCall}"
                                      class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot1Bg} font-bold text-[10px] shadow-2xs ${isFirstLocked ? 'cursor-not-allowed ring-2 ring-orange-400' : 'cursor-grab'} select-none truncate"
                                      style="${slot1Style}"
-                                     title="${firstCrs.name}${r1.days !== null ? ` (${r1.days}日ぶり)` : ''}${isFirstLocked ? ' [🔒ロック中]' : ''}">
+                                     title="${firstMeta.name}${firstMeta.routeId ? ` [${firstMeta.routeId}]` : ''}${firstMeta.days !== null ? ` (${firstMeta.days}日ぶり)` : ''}${isFirstLocked ? ' [🔒ロック中]' : ''}">
                                     <span class="truncate flex items-center gap-0.5">
                                         ${isFirstLocked ? '<span class="text-[9px] shrink-0" title="ロック中">🔒</span>' : ''}
-                                        <span>${firstCrs.name}</span>
-                                        ${firstBlankBadge}
+                                        <span>${firstMeta.name}</span>
+                                        ${firstMeta.blankBadge}
                                     </span>
                                     ${isFirstLocked ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'first');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0" title="前半のコース割当を解除">✕</button>`}
                                 </div>
@@ -964,20 +1146,19 @@ function renderExpandedCell(member, dayInfo) {
                              ondrop="handleCourseDrop(event, '${member.id}', 'second')"
                              onclick="setFocusedAssignmentMember('${member.id}')"
                              class="flex-1 min-w-0 min-h-[26px] p-0.2 rounded transition flex items-center cursor-pointer ${isFocused ? 'ring-2 ring-indigo-400 bg-indigo-50/50' : ''}">
-                            ${secondCrs ? (() => {
-                                const r2 = isCourseRecentRun(member.id, secondCrs.id, dayInfo.dateStr);
-                                let slot2Bg = isSecondNG && !ca.secondHalf?.isTrainee ? 'bg-rose-600 text-white' : (r2.isRecent ? 'text-slate-950 font-black' : 'bg-indigo-700 text-white');
-                                let slot2Style = (!isSecondNG || ca.secondHalf?.isTrainee) && r2.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
+                            ${secondMeta ? (() => {
+                                let slot2Bg = secondMeta.isNG && !ca.secondHalf?.isTrainee ? 'bg-rose-600 text-white' : (secondMeta.isRecent ? 'text-slate-950 font-black' : 'bg-indigo-700 text-white');
+                                let slot2Style = (!secondMeta.isNG || ca.secondHalf?.isTrainee) && secondMeta.isRecent ? `background-color: ${state.courseHistoryRecentColor || '#f97316'};` : '';
                                 return `
                                 <div draggable="${isSecondLocked ? 'false' : 'true'}"
-                                     ondragstart="handleCourseDragStart(event, '${secondCrs.id}', '${member.id}', 'second')"
+                                     ondragstart="${secondMeta.dragCall}"
                                      class="w-full flex items-center justify-between px-1 py-0.5 rounded ${slot2Bg} font-bold text-[10px] shadow-2xs ${isSecondLocked ? 'cursor-not-allowed ring-2 ring-orange-400' : 'cursor-grab'} select-none truncate"
                                      style="${slot2Style}"
-                                     title="${secondCrs.name}${r2.days !== null ? ` (${r2.days}日ぶり)` : ''}${isSecondLocked ? ' [🔒ロック中]' : ''}">
+                                     title="${secondMeta.name}${secondMeta.routeId ? ` [${secondMeta.routeId}]` : ''}${secondMeta.days !== null ? ` (${secondMeta.days}日ぶり)` : ''}${isSecondLocked ? ' [🔒ロック中]' : ''}">
                                     <span class="truncate flex items-center gap-0.5">
                                         ${isSecondLocked ? '<span class="text-[9px] shrink-0" title="ロック中">🔒</span>' : ''}
-                                        <span>${secondCrs.name}</span>
-                                        ${secondBlankBadge}
+                                        <span>${secondMeta.name}</span>
+                                        ${secondMeta.blankBadge}
                                     </span>
                                     ${isSecondLocked ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseSlot('${member.id}', 'second');" class="ml-0.5 text-slate-900/60 hover:text-slate-950 rounded text-[10px] font-black shrink-0" title="後半のコース割当を解除">✕</button>`}
                                 </div>
@@ -1036,28 +1217,31 @@ function renderCoursePalette() {
         const shortage = Math.max(0, reqCount - assignedInGroup.length);
         const isSatisfied = assignedInGroup.length >= reqCount;
 
+        const dateCoursesForPalette = typeof getCoursesForDate === 'function' ? getCoursesForDate(state.selectedAssignmentDate) : state.courses;
         return {
             id: g.id,
             name: g.name,
             courseIds: g.courseIds || [],
-            allCourses: (g.courseIds || []).map(cid => state.courses.find(c => c.id === cid)).filter(Boolean),
+            allCourses: (g.courseIds || []).map(cid => dateCoursesForPalette.find(c => c.id === cid)).filter(Boolean),
             requiredCount: reqCount,
-            assignedCourses: assignedInGroup.map(cid => state.courses.find(c => c.id === cid)).filter(Boolean),
-            unassignedCourses: unassignedInGroup.map(cid => state.courses.find(c => c.id === cid)).filter(Boolean),
+            assignedCourses: assignedInGroup.map(cid => dateCoursesForPalette.find(c => c.id === cid)).filter(Boolean),
+            unassignedCourses: unassignedInGroup.map(cid => dateCoursesForPalette.find(c => c.id === cid)).filter(Boolean),
             shortage: shortage,
             isSatisfied: isSatisfied
         };
     });
 
+    const dateCourses = typeof getCoursesForDate === 'function' ? getCoursesForDate(state.selectedAssignmentDate) : state.courses;
+
     // 単独の必須コース（どのグループにも属していない必須コース）
-    const unassignedSingleRequiredList = state.courses.filter(c => 
+    const unassignedSingleRequiredList = dateCourses.filter(c => 
         c.isRequired !== false && 
         !allGroupCourseIds.has(c.id) && 
         !isCourseAssigned(c.id)
     );
 
     // 任意コース（グループに属さない任意コース）
-    const unassignedOptionalList = state.courses.filter(c => 
+    const unassignedOptionalList = dateCourses.filter(c => 
         c.isRequired === false && 
         !allGroupCourseIds.has(c.id) && 
         !isCourseAssigned(c.id)
@@ -1077,8 +1261,132 @@ function renderCoursePalette() {
 
     let htmlList = `<div class="space-y-3">`;
 
+    if (typeof getCourseVersionForDate === 'function' && (state.courseVersions || []).length > 1) {
+        const activeVer = getCourseVersionForDate(state.selectedAssignmentDate);
+        htmlList += `
+            <div class="px-2.5 py-1 bg-sky-50 border border-sky-200 rounded-lg text-[11px] font-bold text-sky-900 flex items-center justify-between">
+                <span>📅 適用版: ${activeVer.name}</span>
+                <span class="font-mono text-[10px] text-sky-700">${getCourseVersionPeriodLabel(activeVer)}</span>
+            </div>
+        `;
+    }
+
     // 選択中スタッフの表示バナー（クリックで連動解除も可能）
     const focusedMember = state.activeFocusedMemberId ? state.members.find(m => m.id === state.activeFocusedMemberId) : null;
+    const focusedCa = focusedMember ? getCourseAssignment(focusedMember.id, state.selectedAssignmentDate) : null;
+    const activeRoutes = (state.routes || []).filter(r => r.active !== false);
+
+    // 選択中スタッフが「分割」モードかつルートIDマスタがある場合は、右側パレットも個別ルート一覧へ自動切替
+    if (focusedMember && focusedCa && focusedCa.isSplit && activeRoutes.length > 0) {
+        const alertDays = state.courseHistoryAlertDays !== undefined ? Number(state.courseHistoryAlertDays) : 20;
+        const alertColor = state.courseHistoryAlertColor || '#fef08a';
+
+        // 当日すでに割り当てられているルートIDのマップ（終日コース経由＋分割スロット経由）
+        const assignedRouteStaffMap = {};
+        getActiveMembersForCurrentMonth().forEach(m => {
+            const mCa = getCourseAssignment(m.id, state.selectedAssignmentDate);
+            if (!mCa) return;
+            if (!mCa.isSplit) {
+                const rIds = (Array.isArray(mCa.routeIds) && mCa.routeIds.length > 0)
+                    ? mCa.routeIds
+                    : (mCa.courseId ? getCourseRouteIds(mCa.courseId, state.selectedAssignmentDate) : []);
+                rIds.forEach(rid => {
+                    if (!assignedRouteStaffMap[rid]) assignedRouteStaffMap[rid] = [];
+                    assignedRouteStaffMap[rid].push(`${m.name}${mCa.isTrainee ? '(🎓)' : ''}`);
+                });
+            } else {
+                const addSplit = (slotObj, tag) => {
+                    if (!slotObj) return;
+                    const rid = slotObj.routeId || (slotObj.courseId ? (getCourseRouteIds(slotObj.courseId, state.selectedAssignmentDate)[tag === '後' ? 1 : 0] || getCourseRouteIds(slotObj.courseId, state.selectedAssignmentDate)[0]) : '');
+                    if (!rid) return;
+                    if (!assignedRouteStaffMap[rid]) assignedRouteStaffMap[rid] = [];
+                    assignedRouteStaffMap[rid].push(`${m.name}[${tag}]${slotObj.isTrainee ? '(🎓)' : ''}`);
+                };
+                addSplit(mCa.firstHalf, '前');
+                addSplit(mCa.secondHalf, '後');
+            }
+        });
+
+        // 表示順：当日のコース順番に紐づくルートを並べ、最後に未所属・スポット系ルートを並べる
+        const orderedRouteEntries = [];
+        const seenRouteIds = new Set();
+        const sortedDateCourses = [...dateCourses].sort((a, b) => (a.order || 0) - (b.order || 0));
+        sortedDateCourses.forEach(crs => {
+            getCourseRouteIds(crs, state.selectedAssignmentDate).forEach(rid => {
+                if (seenRouteIds.has(rid)) return;
+                const r = activeRoutes.find(x => x.id === rid);
+                if (r) {
+                    orderedRouteEntries.push({ route: r, ownerCourseId: crs.id, ownerCourseName: crs.name });
+                    seenRouteIds.add(rid);
+                }
+            });
+        });
+        activeRoutes.forEach(r => {
+            if (!seenRouteIds.has(r.id)) {
+                orderedRouteEntries.push({ route: r, ownerCourseId: '', ownerCourseName: '' });
+                seenRouteIds.add(r.id);
+            }
+        });
+
+        const visibleRouteEntries = courseFilterMode === 'unassigned'
+            ? orderedRouteEntries.filter(e => !(assignedRouteStaffMap[e.route.id]?.length > 0))
+            : orderedRouteEntries;
+
+        htmlList += `
+            <div class="px-2.5 py-2 bg-teal-50 border border-teal-300 rounded-xl text-xs font-bold text-teal-950 space-y-1.5 shadow-2xs">
+                <div class="flex items-center justify-between gap-1">
+                    <div class="flex items-center gap-1.5 min-w-0 truncate">
+                        <span>🔀</span>
+                        <span class="truncate">分割ルート選択: <strong>${focusedMember.name}</strong></span>
+                    </div>
+                    <button type="button" onclick="setFocusedAssignmentMember(null)" class="text-[10px] text-teal-700 hover:text-teal-950 bg-white px-1.5 py-0.5 rounded border border-teal-200 font-bold shrink-0">
+                        通常一覧へ
+                    </button>
+                </div>
+                <div class="text-[10px] text-teal-700 font-medium">前半・後半どちらへも好きなルートをドラッグ＆ドロップできます</div>
+            </div>
+            <div class="space-y-1">
+                ${visibleRouteEntries.length > 0 ? visibleRouteEntries.map(({ route, ownerCourseId, ownerCourseName }) => {
+                    const isNG = isMemberRouteNG(focusedMember, route.id);
+                    const days = getRouteBlankDays(focusedMember.id, route.id, state.selectedAssignmentDate, false);
+                    const dText = (days === null || days === undefined || days >= 90) ? '-' : String(Number(days));
+                    const isAlert = (days === null || days === undefined || days >= 90 || Number(days) >= alertDays);
+                    const blankBadge = isAlert
+                        ? `<span class="text-[10px] px-1.5 py-0.2 rounded font-black border border-amber-300 shrink-0" style="background-color:${alertColor}; color:#78350f;">${dText}</span>`
+                        : `<span class="text-[10px] px-1.5 py-0.2 rounded font-black bg-slate-100 text-slate-700 border border-slate-200 shrink-0">${dText}</span>`;
+                    const staffList = assignedRouteStaffMap[route.id] || [];
+                    const isAssigned = staffList.length > 0;
+                    const staffText = staffList.join(', ');
+                    const ngCls = isNG ? 'opacity-45 grayscale bg-slate-100 border-slate-300' : (isAssigned ? 'bg-slate-100/90 text-slate-500 border-slate-200' : 'bg-white text-slate-800 border-teal-300 hover:border-teal-500 hover:bg-teal-50/50');
+                    return `
+                        <div draggable="true"
+                             ondragstart="handleRouteDragStart(event, '${route.id}', '${ownerCourseId}')"
+                             class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold border shadow-2xs cursor-grab active:cursor-grabbing transition select-none ${ngCls}"
+                             title="${route.name} (${route.id})${ownerCourseName ? ` [所属: ${ownerCourseName}]` : ''}${isNG ? ' ⚠️走行不可' : ''}">
+                            <div class="flex items-center gap-1.5 min-w-0 truncate">
+                                <span class="font-mono text-[9px] text-teal-700 shrink-0">${route.id}</span>
+                                <span class="truncate ${isAssigned ? 'line-through decoration-slate-400' : ''}">${route.name}</span>
+                                ${blankBadge}
+                                ${isNG ? '<span class="text-[9px] px-1 bg-slate-300 text-slate-700 rounded font-black shrink-0">✕不可</span>' : ''}
+                            </div>
+                            ${isAssigned
+                                ? `<span class="text-[10px] font-black text-indigo-700 bg-white px-1.5 py-0.5 rounded border border-indigo-200 truncate max-w-[100px] shrink-0" title="${staffText}">${staffText}</span>`
+                                : `<span class="text-[10px] px-1.5 py-0.5 rounded font-black bg-teal-50 text-teal-700 border border-teal-200 shrink-0">未割当</span>`
+                            }
+                        </div>
+                    `;
+                }).join('') : `
+                    <div class="text-center text-xs text-slate-400 py-4 bg-slate-50 rounded-lg border border-slate-200 font-bold">
+                        未割当の個別ルートはありません
+                    </div>
+                `}
+            </div>
+        `;
+        htmlList += `</div>`;
+        unassignedContainer.innerHTML = htmlList;
+        return;
+    }
+
     if (focusedMember) {
         htmlList += `
             <div class="px-2.5 py-1.5 bg-indigo-50 border border-indigo-300 rounded-xl text-xs font-bold text-indigo-950 flex items-center justify-between shadow-2xs animate-fade-in">
@@ -1167,7 +1475,7 @@ function renderCoursePalette() {
     }
 
     // 2. 単独必須コース一覧
-    const allSingleRequiredList = state.courses.filter(c => c.isRequired !== false && !allGroupCourseIds.has(c.id));
+    const allSingleRequiredList = dateCourses.filter(c => c.isRequired !== false && !allGroupCourseIds.has(c.id));
     const displaySingleRequired = courseFilterMode === 'unassigned'
         ? unassignedSingleRequiredList
         : allSingleRequiredList;
@@ -1196,7 +1504,7 @@ function renderCoursePalette() {
     `;
 
     // 3. 任意コース一覧
-    const allOptionalList = state.courses.filter(c => c.isRequired === false && !allGroupCourseIds.has(c.id));
+    const allOptionalList = dateCourses.filter(c => c.isRequired === false && !allGroupCourseIds.has(c.id));
     const displayOptional = courseFilterMode === 'unassigned'
         ? unassignedOptionalList
         : allOptionalList;
@@ -1557,6 +1865,9 @@ function updateCourseAssignment(memberId, fieldPath, value) {
 
     if (fieldPath === 'isSplit') {
         current.isSplit = value;
+        if (value === true) {
+            state.activeFocusedMemberId = memberId;
+        }
     } else if (fieldPath === 'courseId') {
         current.courseId = value;
     } else if (fieldPath === 'isTrainee') {

@@ -42,9 +42,9 @@ function formatSecondsToHHMMSS(sec) {
     return `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
 
-function getCourseAvgSeconds(courseId) {
+function getCourseAvgSeconds(courseId, dateStr = null) {
     if (!courseId) return { workSec: null, restraintSec: null };
-    const crs = state.courses.find(c => c.id === courseId);
+    const crs = typeof findCourseForDate === 'function' ? findCourseForDate(courseId, dateStr) : state.courses.find(c => c.id === courseId);
     if (!crs) return { workSec: null, restraintSec: null };
     const workSec = (typeof crs.avgWorkSec === 'number' && !Number.isNaN(crs.avgWorkSec))
         ? crs.avgWorkSec
@@ -60,7 +60,7 @@ function getPredictedSecondsForDay(memberId, dateStr, overrideSplitMode = null) 
     if (!ca) return { workSec: null, restraintSec: null, isSplit: false };
 
     if (!ca.isSplit) {
-        const res = getCourseAvgSeconds(ca.courseId);
+        const res = getCourseAvgSeconds(ca.courseId, dateStr);
         return { ...res, isSplit: false };
     }
 
@@ -70,8 +70,8 @@ function getPredictedSecondsForDay(memberId, dateStr, overrideSplitMode = null) 
 
     const firstId = ca.firstHalf ? ca.firstHalf.courseId : '';
     const secondId = ca.secondHalf ? ca.secondHalf.courseId : '';
-    const first = getCourseAvgSeconds(firstId);
-    const second = getCourseAvgSeconds(secondId);
+    const first = getCourseAvgSeconds(firstId, dateStr);
+    const second = getCourseAvgSeconds(secondId, dateStr);
 
     if (splitMode === 'first') return { ...first, isSplit: true, splitMode, firstId, secondId };
     if (splitMode === 'second') return { ...second, isSplit: true, splitMode, firstId, secondId };
@@ -398,7 +398,7 @@ function openWorkTimeCellModal(memberId, dateStr) {
     if (splitBox && splitOptionsEl) {
         if (pred.isSplit && actualWorkSec === null && actualRestraintSec === null) {
             const getCrsName = (cid) => {
-                const c = state.courses.find(item => item.id === cid);
+                const c = typeof findCourseForDate === 'function' ? findCourseForDate(cid, dateStr) : state.courses.find(item => item.id === cid);
                 return c ? c.name : '未割当';
             };
             const firstName = getCrsName(pred.firstId);

@@ -694,6 +694,28 @@
                     </div>
                 </div>
 
+                <!-- コース構成バージョン切替バー -->
+                <div id="course-version-bar" class="bg-sky-50/80 border border-sky-200 rounded-xl p-3 space-y-2">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="text-xs font-black text-sky-900">📅 コース構成バージョン：</span>
+                            <div id="course-version-tabs" class="flex items-center gap-1.5 flex-wrap"></div>
+                        </div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <button type="button" onclick="openCourseVersionModal('create')" class="px-2.5 py-1 bg-sky-600 hover:bg-sky-700 text-white rounded-lg text-xs font-bold transition shadow-2xs">
+                                ＋ 新バージョン作成（コピー）
+                            </button>
+                            <button type="button" onclick="openCourseVersionModal('edit')" class="px-2.5 py-1 bg-white hover:bg-slate-100 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition">
+                                ✏️ 開始日・名前編集
+                            </button>
+                            <button type="button" id="course-version-delete-btn" onclick="deleteEditingCourseVersion()" class="px-2.5 py-1 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs font-bold transition hidden">
+                                🗑️ 削除
+                            </button>
+                        </div>
+                    </div>
+                    <div id="course-version-info-line" class="text-[11px] font-bold text-sky-800"></div>
+                </div>
+
                 <div class="overflow-x-auto max-h-80">
                     <table class="w-full text-left border-collapse text-sm">
                         <thead class="sticky top-0 bg-slate-50 z-10">
@@ -701,11 +723,63 @@
                                 <th class="p-3 font-bold w-16 text-center">順番</th>
                                 <th class="p-3 font-bold w-24 text-center">区分</th>
                                 <th class="p-3 font-bold">コース名</th>
+                                <th class="p-3 font-bold">裏ID（ルート）</th>
                                 <th class="p-3 font-bold text-slate-400">担当不可スタッフ数</th>
                                 <th class="p-3 font-bold text-right">操作</th>
                             </tr>
                         </thead>
                         <tbody id="course-master-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- ルートID（裏番号）マスター管理・過去データ一括移行 -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-teal-200 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-3 border-b pb-3">
+                    <div>
+                        <h2 class="font-bold text-lg text-slate-800">🔑 ルートID（裏番号）管理・一括移行 <span class="text-xs font-normal text-teal-700 bg-teal-50 px-2 py-0.5 rounded border border-teal-200">登録ルート (<span id="route-count-badge">0</span>件)</span></h2>
+                        <p class="text-xs text-slate-500">コースの組み合わせ変更に備え、実体の便ごとに不変の裏ID（rt_001〜）を管理します。変更前に過去データへ一括紐づけできます。</p>
+                    </div>
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <label class="flex items-center gap-1.5 px-2.5 py-1.5 bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg text-xs font-bold text-slate-600 cursor-pointer select-none">
+                            <input type="checkbox" id="settings-show-inactive-routes-cb" onchange="renderMode4()" class="rounded text-teal-600">
+                            <span>廃止を表示</span>
+                        </label>
+                        <button onclick="openRouteAutoGenModal()" class="px-3 py-1.5 bg-teal-600 hover:bg-teal-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1">
+                            <span>⚡</span> コースから自動生成
+                        </button>
+                        <button onclick="openRouteModal(null)" class="px-3 py-1.5 bg-slate-700 hover:bg-slate-800 text-white rounded-lg text-xs font-bold transition">
+                            ＋ ルートを追加
+                        </button>
+                        <button onclick="copyRoutesForExternalProject('tsv')" class="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-300 rounded-lg text-xs font-bold transition flex items-center gap-1" title="別プロジェクトやスプレッドシートへ貼り付けるTSV形式でコピー">
+                            <span>📋</span> 一覧コピー
+                        </button>
+                        <button onclick="downloadFullRouteBackup()" class="px-3 py-1.5 bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 rounded-lg text-xs font-bold transition flex items-center gap-1" title="全月のシフトとマスタをJSONバックアップ保存">
+                            <span>💾</span> 移行前バックアップ
+                        </button>
+                        <button onclick="triggerFullRouteBackupRestore()" class="px-3 py-1.5 bg-rose-50 hover:bg-rose-100 text-rose-800 border border-rose-300 rounded-lg text-xs font-bold transition flex items-center gap-1" title="移行前バックアップのJSONファイルから全月シフトとマスタを完全復元">
+                            <span>🔄</span> バックアップから復元
+                        </button>
+                        <input type="file" id="full-route-backup-file-input" accept=".json" onchange="handleFullRouteBackupRestore(event)" class="hidden">
+                        <button onclick="openRouteMigrationModal()" class="px-3 py-1.5 bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg text-xs font-bold transition flex items-center gap-1 shadow-xs">
+                            <span>🚀</span> 過去データ一括移行
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto max-h-80">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead class="sticky top-0 bg-slate-50 z-10">
+                            <tr class="text-slate-600 border-b border-slate-200">
+                                <th class="p-3 font-bold w-28">ルートID</th>
+                                <th class="p-3 font-bold w-44">ルート名</th>
+                                <th class="p-3 font-bold w-40">現在の所属コース</th>
+                                <th class="p-3 font-bold">メモ</th>
+                                <th class="p-3 font-bold w-20 text-center">状態</th>
+                                <th class="p-3 font-bold w-36 text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="route-master-table-body"></tbody>
                     </table>
                 </div>
             </div>
@@ -912,6 +986,31 @@
         </div>
     </div>
 
+    <!-- コース構成バージョン追加・編集モーダル -->
+    <div id="course-version-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 id="course-version-modal-title" class="font-bold text-lg text-slate-800">📅 新バージョンの作成</h3>
+            <input type="hidden" id="course-version-modal-mode">
+            <input type="hidden" id="course-version-modal-id">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">バージョン名（例: 2027年1月改定）</label>
+                <input type="text" id="course-version-modal-name" placeholder="バージョン名を入力" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-sky-500 outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">有効開始日（この日付から新構成に自動切替）</label>
+                <input type="date" id="course-version-modal-from" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-sky-500 outline-none">
+                <p id="course-version-modal-from-hint" class="text-[11px] text-slate-500 mt-1">※ 前のバージョンは自動でこの前日までになります。基本バージョンは空欄のままにできます。</p>
+            </div>
+            <div id="course-version-modal-copy-note" class="p-2.5 rounded-xl bg-sky-50 border border-sky-200 text-xs text-sky-800 font-bold">
+                現在選択中のバージョンのコース一覧をコピーして作成します。作成後、コースの追加・削除やルートIDの差し替えを行ってください。
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeCourseVersionModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">キャンセル</button>
+                <button onclick="saveCourseVersion()" class="px-4 py-2 bg-sky-600 text-white rounded-xl text-xs font-bold hover:bg-sky-700">保存</button>
+            </div>
+        </div>
+    </div>
+
     <!-- コース追加・編集モーダル -->
     <div id="course-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
         <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
@@ -934,9 +1033,114 @@
                 <label class="block text-xs font-bold text-slate-600 mb-1">コース名（例: 01コース, 臨時01便, 幹線定期）</label>
                 <input type="text" id="course-modal-name" placeholder="コース名を入力" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-sky-500 outline-none">
             </div>
+            <div class="p-3 bg-teal-50/70 border border-teal-200 rounded-xl space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <label class="block text-xs font-bold text-teal-800">🔑 紐づくルートID（裏番号）</label>
+                    <span class="text-[10px] text-teal-700">単独は1つ、分割は2つ選択</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">前半 / 単独ルート</label>
+                        <select id="course-modal-route-1" class="w-full p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-teal-500 outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-bold text-slate-600 mb-1">後半ルート（任意）</label>
+                        <select id="course-modal-route-2" class="w-full p-2 border border-slate-300 rounded-lg text-xs font-bold bg-white focus:ring-2 focus:ring-teal-500 outline-none"></select>
+                    </div>
+                </div>
+            </div>
             <div class="flex justify-end gap-2 pt-2">
                 <button onclick="closeCourseModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">キャンセル</button>
                 <button onclick="saveCourse()" class="px-4 py-2 bg-sky-600 text-white rounded-xl text-xs font-bold hover:bg-sky-700">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ルートID（裏番号）追加・編集モーダル -->
+    <div id="route-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 id="route-modal-title" class="font-bold text-lg text-slate-800">🔑 ルートの追加</h3>
+            <input type="hidden" id="route-modal-id">
+            <div class="bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 flex items-center justify-between">
+                <span class="text-xs font-bold text-slate-500">ルートID（不変）</span>
+                <span id="route-modal-id-display" class="font-mono text-sm font-black text-teal-700">rt_001</span>
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">ルート名（例: A前（朝）, A後（昼）, N, 他業務）</label>
+                <input type="text" id="route-modal-name" placeholder="ルート名を入力" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-teal-500 outline-none">
+            </div>
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">メモ（任意：旧コース名やエリア名など）</label>
+                <input type="text" id="route-modal-memo" placeholder="例: 旧Aコース2便" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm focus:ring-2 focus:ring-teal-500 outline-none">
+            </div>
+            <label class="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                <input type="checkbox" id="route-modal-active" checked class="rounded text-teal-600">
+                <span>有効（チェックを外すと廃止扱いになり、過去履歴のみ残ります）</span>
+            </label>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeRouteModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">キャンセル</button>
+                <button onclick="saveRoute()" class="px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold hover:bg-teal-700">保存</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- コースからルートID自動生成モーダル -->
+    <div id="route-autogen-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b pb-3">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-800">⚡ コースからルートIDを自動生成</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">未紐づけのコースに裏ID（rt_001〜）を一括発行して紐づけます。すでに紐づけ済みのコースは変更されません。</p>
+                </div>
+                <button onclick="closeRouteAutoGenModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+            </div>
+            <div class="flex items-center justify-between gap-2 flex-wrap bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs">
+                <span class="font-bold text-slate-700">分割コース（2ルート発行）にチェックを入れてください：</span>
+                <div class="flex items-center gap-1.5">
+                    <button type="button" onclick="setAllRouteAutoGenSplit(false)" class="px-2.5 py-1 bg-white hover:bg-slate-100 border border-slate-300 rounded-lg font-bold text-slate-700">すべて単独</button>
+                    <button type="button" onclick="setAllRouteAutoGenSplit(true)" class="px-2.5 py-1 bg-teal-50 hover:bg-teal-100 border border-teal-300 rounded-lg font-bold text-teal-800">すべて分割(2ルート)</button>
+                </div>
+            </div>
+            <div id="route-autogen-list" class="overflow-y-auto flex-1 border border-slate-200 rounded-xl divide-y divide-slate-100"></div>
+            <div class="flex items-center justify-between pt-2 border-t">
+                <span id="route-autogen-summary" class="text-xs font-bold text-teal-700"></span>
+                <div class="flex gap-2">
+                    <button onclick="closeRouteAutoGenModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">キャンセル</button>
+                    <button onclick="executeRouteAutoGen()" class="px-4 py-2 bg-teal-600 text-white rounded-xl text-xs font-bold hover:bg-teal-700">自動生成して紐づける</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 過去データ一括移行モーダル -->
+    <div id="route-migration-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl max-w-2xl w-full p-6 shadow-xl space-y-4 max-h-[90vh] flex flex-col">
+            <div class="flex justify-between items-center border-b pb-3">
+                <div>
+                    <h3 class="font-bold text-lg text-slate-800">🚀 過去データ一括移行ツール</h3>
+                    <p class="text-xs text-slate-500 mt-0.5">コース組み合わせ変更前に、過去のシフト割当・履歴ベース・NG設定へ現在のルートIDを一括で紐づけます。</p>
+                </div>
+                <button onclick="closeRouteMigrationModal()" class="text-slate-400 hover:text-slate-600 text-lg font-bold">✕</button>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button type="button" onclick="downloadFullRouteBackup()" class="p-3 rounded-xl border border-amber-300 bg-amber-50 hover:bg-amber-100 text-left transition">
+                    <div class="text-xs font-black text-amber-900">① 事前バックアップを保存（推奨）</div>
+                    <div class="text-[11px] text-amber-700 mt-0.5">全月のシフト＋マスタをJSONファイルに保存します</div>
+                </button>
+                <button type="button" onclick="runRouteMigrationPreview()" class="p-3 rounded-xl border border-indigo-300 bg-indigo-50 hover:bg-indigo-100 text-left transition">
+                    <div class="text-xs font-black text-indigo-900">② プレビュー確認（ドライラン）</div>
+                    <div class="text-[11px] text-indigo-700 mt-0.5">データは変更せず、対象月と変換件数を確認します</div>
+                </button>
+            </div>
+            <div id="route-migration-preview-box" class="flex-1 overflow-y-auto bg-slate-50 border border-slate-200 rounded-xl p-4 text-xs text-slate-600 space-y-2">
+                <p class="font-bold text-slate-500">「② プレビュー確認」を押すと、対象月・変換件数・未紐づけコースの有無が表示されます。</p>
+            </div>
+            <div class="flex items-center justify-between pt-2 border-t">
+                <span class="text-[11px] text-slate-500">※ 既存のコースIDは削除せず、裏IDを追記します</span>
+                <div class="flex gap-2">
+                    <button onclick="closeRouteMigrationModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">閉じる</button>
+                    <button id="route-migration-exec-btn" disabled onclick="executeRouteMigration()" class="px-4 py-2 bg-indigo-600 disabled:bg-slate-300 disabled:cursor-not-allowed text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition">③ 一括反映を実行</button>
+                </div>
             </div>
         </div>
     </div>
@@ -1630,15 +1834,15 @@
     </div>
 
     <!-- Modular Scripts -->
-    <script src="js/state.js?v=20261221"></script>
-    <script src="js/firebase.js?v=20261220"></script>
+    <script src="js/state.js?v=20261229e"></script>
+    <script src="js/firebase.js?v=20261229g"></script>
     <script src="js/tab1_holiday.js?v=20261220"></script>
-    <script src="js/tab2_shift.js?v=20261220b"></script>
-    <script src="js/tab3_assignment.js?v=20261224"></script>
-    <script src="js/tab4_print.js?v=20261211"></script>
-    <script src="js/tab4_settings.js?v=20261211"></script>
-    <script src="js/tab5_history.js?v=20261221"></script>
-    <script src="js/tab6_worktime.js?v=20261217"></script>
+    <script src="js/tab2_shift.js?v=20261229e"></script>
+    <script src="js/tab3_assignment.js?v=20261229e"></script>
+    <script src="js/tab4_print.js?v=20261229e"></script>
+    <script src="js/tab4_settings.js?v=20261229g"></script>
+    <script src="js/tab5_history.js?v=20261229c"></script>
+    <script src="js/tab6_worktime.js?v=20261229b"></script>
     <script src="js/app.js?v=20261221"></script>
 </body>
 </html>

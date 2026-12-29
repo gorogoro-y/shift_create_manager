@@ -87,8 +87,9 @@ function renderCourseHistoryTab() {
         printRowHeightInput.value = printRowHeight.toFixed(1);
     }
 
-    // コース一覧（任意区分を除外、順番通り）
-    const sortedCourses = [...state.courses]
+    // コース一覧（対象日のバージョンから取得・任意区分を除外、順番通り）
+    const versionCourses = typeof getCoursesForDate === 'function' ? getCoursesForDate(targetDateStr) : state.courses;
+    const sortedCourses = [...versionCourses]
         .filter(c => c.isRequired !== false)
         .sort((a, b) => (a.order || 0) - (b.order || 0));
 
@@ -103,18 +104,44 @@ function renderCourseHistoryTab() {
         displayMembers = targetMembers.filter(m => (m.name || '').toLowerCase().includes(searchKeyword));
     }
 
-    // コース別・メンバー別の走行不可数集計（表示対象スタッフ・必須コースが対象）
-    const requiredCourseIdSet = new Set(sortedCourses.map(c => c.id));
+    // コース別・メンバー別の走行不可数集計（裏ID基準・表示対象スタッフ・必須コースが対象）
     const courseNgCounts = {};
+    const coursePartialNgCounts = {};
     sortedCourses.forEach(crs => {
-        courseNgCounts[crs.id] = targetMembers.filter(m => (m.ngCourses || []).includes(crs.id)).length;
+        let fullNg = 0;
+        let partialNg = 0;
+        targetMembers.forEach(m => {
+            const st = getMemberCourseNGStatus(m, crs, targetDateStr);
+            if (st.mode === 'both_ng') fullNg++;
+            else if (st.mode === 'first_ng' || st.mode === 'second_ng') partialNg++;
+        });
+        courseNgCounts[crs.id] = fullNg + partialNg;
+        coursePartialNgCounts[crs.id] = partialNg;
     });
 
-    // 集計カウント
-    const totalMembers = displayMembers.length;
-    const totalCourses = sortedCourses.length;
+    const hasSplitCourse = sortedCourses.some(c => getCourseRouteIds(c, targetDateStr).length >= 2);
+    const activeVer = typeof getCourseVersionForDate === 'function' ? getCourseVersionForDate(targetDateStr) : null;
+    const showVersionBadge = activeVer && (state.courseVersions || []).length > 1;
+
+    let legendBarHtml = '';
+    if (hasSplitCourse || showVersionBadge) {
+        legendBarHtml = `
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-1.5 px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-[11px] print:hidden">
+                <div class="flex items-center gap-2 flex-wrap">
+                    ${showVersionBadge ? `<span class="px-2 py-0.5 rounded bg-sky-100 text-sky-900 border border-sky-200 font-black">📅 適用版: ${activeVer.name} (${getCourseVersionPeriodLabel(activeVer)})</span>` : ''}
+                    ${hasSplitCourse ? `
+                        <span class="font-bold text-slate-600">NG色分け（クリックで4段階切替）：</span>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-black text-slate-700" style="background-color:#cbd5e1;">✕ 両方NG</span>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-black text-rose-900" style="background-color:#fecdd3; border-top:2px solid #e11d48;">前✕ 朝NG・昼OK</span>
+                        <span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded font-black text-sky-900" style="background-color:#bae6fd; border-bottom:2px solid #0284c7;">後✕ 朝OK・昼NG</span>
+                    ` : ''}
+                </div>
+            </div>
+        `;
+    }
 
     let html = `
+        ${legendBarHtml}
         <div id="course-history-scroll-wrapper" class="force-horizontal-scroll w-full flex-1 min-h-0 overflow-auto rounded-lg border border-slate-200 print:max-h-none print:overflow-visible print:rounded-none print:border-none">
             <table class="w-full text-center border-collapse text-xs history-matrix-table shadow-xs" style="--history-row-height: ${printRowHeight.toFixed(1)}mm;">
                 <thead class="sticky top-0 z-20">
@@ -129,9 +156,9 @@ function renderCourseHistoryTab() {
                     </tr>
                     <tr class="bg-rose-50 text-rose-800 border-b-2 border-slate-300 history-ng-count-row">
                         <th class="p-1 px-2 border border-slate-300 w-[88px] min-w-[88px] max-w-[88px] text-left font-extrabold sticky left-0 bg-rose-50 z-30 history-col-name"></th>
-                        <th class="p-1 border border-slate-300 w-[40px] min-w-[40px] max-w-[40px] text-center font-extrabold text-[11px] text-rose-800 sticky left-[88px] bg-rose-50 z-30 shadow-r history-col-ng" title="各コース・各スタッフの走行不可数">不可</th>
+                        <th class="p-1 border border-slate-300 w-[40px] min-w-[40px] max-w-[40px] text-center font-extrabold text-[11px] text-rose-800 sticky left-[88px] bg-rose-50 z-30 shadow-r history-col-ng" title="各コース・各スタッフの走行不可数（片方NG含む）">不可</th>
                         ${sortedCourses.map(crs => `
-                            <th class="p-1 border border-slate-300 text-center font-black text-[11px] bg-rose-50 ${courseNgCounts[crs.id] > 0 ? 'text-rose-700' : 'text-slate-400'}" title="${crs.name} 走行不可: ${courseNgCounts[crs.id]}名">
+                            <th class="p-1 border border-slate-300 text-center font-black text-[11px] bg-rose-50 ${courseNgCounts[crs.id] > 0 ? 'text-rose-700' : 'text-slate-400'}" title="${crs.name} 走行不可: ${courseNgCounts[crs.id]}名${coursePartialNgCounts[crs.id] > 0 ? `（うち片方NG: ${coursePartialNgCounts[crs.id]}名）` : ''}">
                                 ${courseNgCounts[crs.id]}
                             </th>
                         `).join('')}
@@ -175,8 +202,7 @@ function renderCourseHistoryTab() {
                 }
             }
 
-            const ngCourses = member.ngCourses || [];
-            const memberNgCount = ngCourses.filter(cid => requiredCourseIdSet.has(cid)).length;
+            const memberNgCount = sortedCourses.filter(crs => getMemberCourseNGStatus(member, crs, targetDateStr).isNG).length;
 
             html += `
                 <tr class="border-b border-slate-200 hover:bg-slate-50/80 transition">
@@ -189,28 +215,49 @@ function renderCourseHistoryTab() {
             `;
 
             sortedCourses.forEach(crs => {
-                const isNG = ngCourses.includes(crs.id);
+                const ngStatus = getMemberCourseNGStatus(member, crs, targetDateStr);
                 // includeTargetDate = true で、表示対象日時点（当日に走ったシフトも含む）の経過日数を取得
                 const info = getCourseBlankDisplayInfo(member.id, crs.id, targetDateStr, true);
+
+                // 分割コース時の詳細ツールチップ（各ルートの経過日数）
+                let routeDetailStr = '';
+                if (ngStatus.routeIds.length >= 2) {
+                    const r1 = getRouteById(ngStatus.routeIds[0]);
+                    const r2 = getRouteById(ngStatus.routeIds[1]);
+                    const d1 = getRouteBlankDays(member.id, ngStatus.routeIds[0], targetDateStr, true);
+                    const d2 = getRouteBlankDays(member.id, ngStatus.routeIds[1], targetDateStr, true);
+                    const fmtD = (d) => (d === null || d === undefined || d >= 90) ? '-' : `${d}日ぶり`;
+                    routeDetailStr = ` [${r1 ? r1.name : ngStatus.routeIds[0]}: ${ngStatus.firstNG ? 'NG' : fmtD(d1)} / ${r2 ? r2.name : ngStatus.routeIds[1]}: ${ngStatus.secondNG ? 'NG' : fmtD(d2)}]`;
+                }
 
                 let cellBg = '';
                 let cellText = '';
                 let cellTitle = '';
 
-                if (isNG) {
-                    // 走行不可: グレーで塗りつぶし
-                    cellBg = 'background-color: #cbd5e1;'; // slate-300
+                if (ngStatus.mode === 'both_ng') {
+                    // 両方NG（または単独NG）: グレー塗りつぶし
+                    cellBg = 'background-color: #cbd5e1;';
                     cellText = '<span class="text-slate-600 font-black text-xs select-none">✕</span>';
-                    cellTitle = `${member.name} - ${crs.name}: 走行不可（クリックで可能に変更）`;
+                    cellTitle = `${member.name} - ${crs.name}: 走行不可${routeDetailStr}（クリックで切替）`;
+                } else if (ngStatus.mode === 'first_ng') {
+                    // 前半（朝）NG・後半（昼）OK
+                    cellBg = 'background-color: #fecdd3; border-top: 3px solid #e11d48;';
+                    cellText = `<div class="leading-tight select-none"><span class="text-rose-900 font-black text-[10px] block">前✕</span>${info.text !== '-' ? `<span class="text-[9px] font-bold text-rose-800/80 block">${info.text}</span>` : ''}</div>`;
+                    cellTitle = `${member.name} - ${crs.name}: 朝(前半)NG・昼(後半)OK${routeDetailStr}（クリックで切替）`;
+                } else if (ngStatus.mode === 'second_ng') {
+                    // 前半（朝）OK・後半（昼）NG
+                    cellBg = 'background-color: #bae6fd; border-bottom: 3px solid #0284c7;';
+                    cellText = `<div class="leading-tight select-none"><span class="text-sky-900 font-black text-[10px] block">後✕</span>${info.text !== '-' ? `<span class="text-[9px] font-bold text-sky-800/80 block">${info.text}</span>` : ''}</div>`;
+                    cellTitle = `${member.name} - ${crs.name}: 朝(前半)OK・昼(後半)NG${routeDetailStr}（クリックで切替）`;
                 } else if (info.isAlert) {
                     // 20日以上または90日以上ブランク（薄黄色警告）
                     cellBg = `background-color: ${alertColor};`;
                     cellText = `<span class="font-black text-xs text-amber-950">${info.text}</span>`;
-                    cellTitle = `${member.name} - ${crs.name}: ${info.text === '-' ? '90日以上/未経験' : info.text + '日ぶり'} [${targetDateStr}時点]（クリックで走行不可に変更）`;
+                    cellTitle = `${member.name} - ${crs.name}: ${info.text === '-' ? '90日以上/未経験' : info.text + '日ぶり'} [${targetDateStr}時点]${routeDetailStr}（クリックでNG切替）`;
                 } else {
                     // 20日未満（通常）
                     cellText = `<span class="font-bold text-xs text-slate-700">${info.text}</span>`;
-                    cellTitle = `${member.name} - ${crs.name}: ${info.text}日ぶり [${targetDateStr}時点]（クリックで走行不可に変更）`;
+                    cellTitle = `${member.name} - ${crs.name}: ${info.text}日ぶり [${targetDateStr}時点]${routeDetailStr}（クリックでNG切替）`;
                 }
 
                 html += `
@@ -258,27 +305,86 @@ function renderCourseHistoryTab() {
     });
 }
 
-// コースの走行可否（NG）をワンクリックでトグル切替
+// コースの走行可否（NG）をワンクリックで切替（裏ID連動：分割コースは4段階、単独コースは2段階）
 function toggleCourseNG(memberId, courseId) {
     if (tab5IsLocked) return;
     const member = state.members.find(m => m.id === memberId);
     if (!member) return;
 
     if (!member.ngCourses) member.ngCourses = [];
-    const idx = member.ngCourses.indexOf(courseId);
-    const crs = state.courses.find(c => c.id === courseId);
+    const targetDateStr = state.courseHistoryTargetDate || state.selectedAssignmentDate;
+    const crs = typeof findCourseForDate === 'function' ? findCourseForDate(courseId, targetDateStr) : state.courses.find(c => c.id === courseId);
     const courseName = crs ? crs.name : courseId;
+    const routeIds = getCourseRouteIds(crs || courseId, targetDateStr);
 
-    if (idx >= 0) {
-        member.ngCourses.splice(idx, 1);
-        if (typeof showToast === 'function') {
-            showToast(`${member.name} さんの「${courseName}」を【走行可能】に設定しました`);
+    // 初回操作時に ngRoutes が未作成なら既存の ngCourses から初期化して引き継ぐ
+    if (!Array.isArray(member.ngRoutes)) {
+        const initSet = new Set();
+        (member.ngCourses || []).forEach(cid => {
+            getCourseRouteIds(cid, targetDateStr).forEach(rid => initSet.add(rid));
+        });
+        member.ngRoutes = Array.from(initSet);
+    }
+
+    const setRouteNg = (rid, flag) => {
+        const i = member.ngRoutes.indexOf(rid);
+        if (flag && i < 0) member.ngRoutes.push(rid);
+        if (!flag && i >= 0) member.ngRoutes.splice(i, 1);
+    };
+    const setLegacyCourseNg = (cid, flag) => {
+        const i = member.ngCourses.indexOf(cid);
+        if (flag && i < 0) member.ngCourses.push(cid);
+        if (!flag && i >= 0) member.ngCourses.splice(i, 1);
+    };
+
+    const status = getMemberCourseNGStatus(member, crs || courseId, targetDateStr);
+    let toastMsg = '';
+
+    if (routeIds.length >= 2) {
+        const [r1, r2] = routeIds;
+        if (status.mode === 'ok') {
+            // OK → 前NG・後OK
+            setRouteNg(r1, true);
+            setRouteNg(r2, false);
+            setLegacyCourseNg(courseId, false);
+            toastMsg = `${member.name} さんの「${courseName}」を【朝(前半)NG・昼(後半)OK】に設定しました`;
+        } else if (status.mode === 'first_ng') {
+            // 前NG・後OK → 前OK・後NG
+            setRouteNg(r1, false);
+            setRouteNg(r2, true);
+            setLegacyCourseNg(courseId, false);
+            toastMsg = `${member.name} さんの「${courseName}」を【朝(前半)OK・昼(後半)NG】に設定しました`;
+        } else if (status.mode === 'second_ng') {
+            // 前OK・後NG → 両方NG
+            setRouteNg(r1, true);
+            setRouteNg(r2, true);
+            setLegacyCourseNg(courseId, true);
+            toastMsg = `${member.name} さんの「${courseName}」を【両方 走行不可（✕）】に設定しました`;
+        } else {
+            // 両方NG → 両方OK
+            setRouteNg(r1, false);
+            setRouteNg(r2, false);
+            setLegacyCourseNg(courseId, false);
+            toastMsg = `${member.name} さんの「${courseName}」を【走行可能（両方OK）】に設定しました`;
         }
+    } else if (routeIds.length === 1) {
+        const r1 = routeIds[0];
+        const nextNg = !status.isNG;
+        setRouteNg(r1, nextNg);
+        setLegacyCourseNg(courseId, nextNg);
+        toastMsg = nextNg
+            ? `${member.name} さんの「${courseName}」を【走行不可（✕）】に設定しました`
+            : `${member.name} さんの「${courseName}」を【走行可能】に設定しました`;
     } else {
-        member.ngCourses.push(courseId);
-        if (typeof showToast === 'function') {
-            showToast(`${member.name} さんの「${courseName}」を【走行不可（✕）】に設定しました`);
-        }
+        const nextNg = !status.isNG;
+        setLegacyCourseNg(courseId, nextNg);
+        toastMsg = nextNg
+            ? `${member.name} さんの「${courseName}」を【走行不可（✕）】に設定しました`
+            : `${member.name} さんの「${courseName}」を【走行可能】に設定しました`;
+    }
+
+    if (toastMsg && typeof showToast === 'function') {
+        showToast(toastMsg);
     }
 
     saveData();
@@ -414,7 +520,8 @@ function saveCourseHistoryImport() {
 
     // コース検索用マップ（正規化キー: "01", "1", "01コース", etc.）
     const courseMap = new Map();
-    state.courses.forEach(crs => {
+    const importCourses = typeof getCoursesForDate === 'function' ? getCoursesForDate(baseDateStr) : state.courses;
+    importCourses.forEach(crs => {
         const cleanName = crs.name.replace(/コース$/, '').trim();
         courseMap.set(crs.name, crs.id);
         courseMap.set(cleanName, crs.id);
@@ -475,6 +582,12 @@ function saveCourseHistoryImport() {
         if (!state.courseHistoryBase.records[member.id]) {
             state.courseHistoryBase.records[member.id] = {};
         }
+        if (!state.courseHistoryBase.routeRecords) {
+            state.courseHistoryBase.routeRecords = {};
+        }
+        if (!state.courseHistoryBase.routeRecords[member.id]) {
+            state.courseHistoryBase.routeRecords[member.id] = {};
+        }
 
         courseColMap.forEach(({ colIdx, courseId }) => {
             if (colIdx < rowParts.length) {
@@ -483,6 +596,10 @@ function saveCourseHistoryImport() {
                     const num = parseInt(valStr.replace(/[^0-9]/g, ''), 10);
                     if (!isNaN(num)) {
                         state.courseHistoryBase.records[member.id][courseId] = num;
+                        const rIds = getCourseRouteIds(courseId, baseDateStr);
+                        rIds.forEach(rid => {
+                            state.courseHistoryBase.routeRecords[member.id][rid] = num;
+                        });
                         matchCount++;
                     }
                 }

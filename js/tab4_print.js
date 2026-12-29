@@ -113,15 +113,20 @@ function executePrint() {
 }
 
 // コースの表示名フォーマット（分割時はスラッシュ区切り）
-function getFormattedCourseName(ca) {
+function getFormattedCourseName(ca, dateStr = null) {
     if (!ca) return '';
+    const lookup = (cid) => typeof findCourseForDate === 'function' ? findCourseForDate(cid, dateStr) : state.courses.find(c => c.id === cid);
     if (!ca.isSplit) {
         if (!ca.courseId) return '';
-        const crs = state.courses.find(c => c.id === ca.courseId);
+        const crs = lookup(ca.courseId);
         return crs ? crs.name : ca.courseId;
     } else {
-        const first = ca.firstHalf?.courseId ? (state.courses.find(c => c.id === ca.firstHalf.courseId)?.name || ca.firstHalf.courseId) : '';
-        const second = ca.secondHalf?.courseId ? (state.courses.find(c => c.id === ca.secondHalf.courseId)?.name || ca.secondHalf.courseId) : '';
+        const first = typeof getSplitSlotDisplayName === 'function'
+            ? getSplitSlotDisplayName(ca.firstHalf, dateStr)
+            : (ca.firstHalf?.courseId ? (lookup(ca.firstHalf.courseId)?.name || ca.firstHalf.courseId) : '');
+        const second = typeof getSplitSlotDisplayName === 'function'
+            ? getSplitSlotDisplayName(ca.secondHalf, dateStr)
+            : (ca.secondHalf?.courseId ? (lookup(ca.secondHalf.courseId)?.name || ca.secondHalf.courseId) : '');
         // 略記（「01コース」などの場合は数字部分を優先、またはフル名）
         const formatC = (str) => str.replace(/コース$/, '').trim();
         if (first && second) {
@@ -302,14 +307,15 @@ function renderPrintTab() {
         `;
 
         // コース名表示用（終日・分割および同乗マーカー対応）
-        const formatCourseBadgeHtml = (ca, isThinking = false, customColor = null) => {
+        const formatCourseBadgeHtml = (ca, isThinking = false, customColor = null, dateStr = null) => {
             if (!ca) return '';
             const colorStyle = customColor ? `color: ${customColor} !important;` : '';
             const defaultColorClass = customColor ? '' : 'text-slate-950';
+            const lookup = (cid) => typeof findCourseForDate === 'function' ? findCourseForDate(cid, dateStr) : state.courses.find(c => c.id === cid);
 
             if (!ca.isSplit) {
                 if (!ca.courseId) return '';
-                const crs = state.courses.find(c => c.id === ca.courseId);
+                const crs = lookup(ca.courseId);
                 const cName = crs ? crs.name : ca.courseId;
                 const isTrainee = !!ca.isTrainee;
 
@@ -319,8 +325,12 @@ function renderPrintTab() {
                 }
                 return renderCourseBadge(cName, false, customColor);
             } else {
-                const firstCrs = ca.firstHalf?.courseId ? (state.courses.find(c => c.id === ca.firstHalf.courseId)?.name || ca.firstHalf.courseId) : '';
-                const secondCrs = ca.secondHalf?.courseId ? (state.courses.find(c => c.id === ca.secondHalf.courseId)?.name || ca.secondHalf.courseId) : '';
+                const firstCrs = typeof getSplitSlotDisplayName === 'function'
+                    ? getSplitSlotDisplayName(ca.firstHalf, dateStr)
+                    : (ca.firstHalf?.courseId ? (lookup(ca.firstHalf.courseId)?.name || ca.firstHalf.courseId) : '');
+                const secondCrs = typeof getSplitSlotDisplayName === 'function'
+                    ? getSplitSlotDisplayName(ca.secondHalf, dateStr)
+                    : (ca.secondHalf?.courseId ? (lookup(ca.secondHalf.courseId)?.name || ca.secondHalf.courseId) : '');
                 const formatC = (str) => str.replace(/コース$/, '').trim();
                 const firstLabel = firstCrs ? formatC(firstCrs) : '';
                 const secondLabel = secondCrs ? formatC(secondCrs) : '';
@@ -364,7 +374,7 @@ function renderPrintTab() {
                     cellContent = `<span class="font-black text-xs text-slate-800 print-holiday-text">${shortName}</span>`;
                     cellStyle = 'background-color: #cbd5e1;'; // slate-300
                 } else {
-                    const courseHtml = formatCourseBadgeHtml(ca, true, null);
+                    const courseHtml = formatCourseBadgeHtml(ca, true, null, d.dateStr);
                     if (courseHtml) {
                         cellContent = courseHtml;
                     } else if (hasTrainee) {
@@ -420,7 +430,7 @@ function renderPrintTab() {
                         const textColor = getContrastTextColor(colorObj.color);
                         cellStyle = `background-color: ${colorObj.color} !important;`;
 
-                        const courseHtml = formatCourseBadgeHtml(ca, false, textColor);
+                        const courseHtml = formatCourseBadgeHtml(ca, false, textColor, d.dateStr);
                         if (courseHtml) {
                             cellContent = courseHtml;
                         } else if (hasTrainee) {
@@ -431,7 +441,7 @@ function renderPrintTab() {
                             cellContent = `<span class="font-black text-xs sm:text-sm inline-block w-full text-center overflow-hidden text-ellipsis whitespace-nowrap select-none print-color-fill-text" style="color: ${textColor} !important;" title="${colorObj.name}">${label}</span>`;
                         }
                     } else {
-                        const courseHtml = formatCourseBadgeHtml(ca, false, null);
+                        const courseHtml = formatCourseBadgeHtml(ca, false, null, d.dateStr);
                         if (courseHtml) {
                             cellContent = courseHtml;
                         } else if (hasTrainee) {
@@ -1003,7 +1013,7 @@ function getSpreadsheetExportData() {
             } else if (d.day <= cutoffDay) {
                 // コース印刷対象日以内で確定コース名があれば出力
                 const ca = getCourseAssignment(member.id, d.dateStr);
-                const courseName = getFormattedCourseName(ca) || '';
+                const courseName = getFormattedCourseName(ca, d.dateStr) || '';
                 row.push(courseName);
             } else {
                 // カットオフ日以降またはコース未割当は空欄

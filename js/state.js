@@ -11,6 +11,9 @@ let state = {
     members: [],
     schedule: {},
     courseAssignments: {},
+    routes: [],
+    courseVersions: [],
+    editingCourseVersionId: null,
     courses: [
         { id: 'c_01', order: 1, name: '01コース' },
         { id: 'c_02', order: 2, name: '02コース' },
@@ -186,6 +189,12 @@ function loadData() {
             if (!state.courses || state.courses.length === 0) {
                 initDefaultCourses();
             }
+            if (!Array.isArray(state.routes)) {
+                state.routes = [];
+            }
+            if (!Array.isArray(state.courseVersions)) {
+                state.courseVersions = [];
+            }
             if (!state.courseGroups) {
                 state.courseGroups = [];
             }
@@ -241,6 +250,8 @@ function loadData() {
     if (!state.members || state.members.length === 0) {
         initDefaultMembers();
     }
+
+    ensureCourseVersions();
 
     const monthDisplay = document.getElementById('current-month-display');
     if (monthDisplay) {
@@ -712,11 +723,175 @@ function getDaysDiff(dateStrA, dateStrB) {
 }
 window.getDaysDiff = getDaysDiff;
 
+// スタッフが特定の日付（targetDateStr）において、特定ルートID（裏番号）を「何日ぶりに走るか（経過日数）」を動的算出
+function getRouteBlankDays(memberId, routeId, targetDateStr = null, includeTargetDate = false) {
+    if (!memberId || !routeId) return null;
+    if (!targetDateStr) {
+        targetDateStr = state.selectedAssignmentDate || `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}-01`;
+    }
+
+    const baseDateStr = state.courseHistoryBase?.baseDate || '2026-10-15';
+    const rawBaseDays = state.courseHistoryBase?.routeRecords?.[memberId]?.[routeId];
+
+    let hasBaseRecord = false;
+    let numBaseDays = 999;
+    if (rawBaseDays !== undefined && rawBaseDays !== null && rawBaseDays !== '' && rawBaseDays !== '-' && rawBaseDays !== 'ー') {
+        const parsed = Number(rawBaseDays);
+        if (!isNaN(parsed)) {
+            numBaseDays = parsed;
+            hasBaseRecord = true;
+        }
+    }
+
+    let lastRunDateStr = null;
+
+    const scanAssignments = (assignmentsObj) => {
+        if (!assignmentsObj) return;
+        for (const key in assignmentsObj) {
+            const sepIdx = key.indexOf('_');
+            if (sepIdx === -1) continue;
+            const dateStr = key.slice(0, sepIdx);
+            const mId = key.slice(sepIdx + 1);
+            if (mId !== memberId) continue;
+
+            const isValidDate = includeTargetDate ? (dateStr <= targetDateStr) : (dateStr < targetDateStr);
+            if (!isValidDate) continue;
+
+            const ca = assignmentsObj[key];
+            if (!ca) continue;
+
+            let ranRoute = false;
+            if (!ca.isSplit) {
+                if (Array.isArray(ca.routeIds) && ca.routeIds.length > 0) {
+                    if (ca.routeIds.includes(routeId)) ranRoute = true;
+                } else if (ca.courseId) {
+                    const rIds = getCourseRouteIds(ca.courseId, dateStr);
+                    if (rIds.includes(routeId)) ranRoute = true;
+                }
+            } else {
+                if (ca.firstHalf) {
+                    if (ca.firstHalf.routeId) {
+                        if (ca.firstHalf.routeId === routeId) ranRoute = true;
+                    } else if (ca.firstHalf.courseId) {
+                        const rIds = getCourseRouteIds(ca.firstHalf.courseId, dateStr);
+                        if (rIds.length > 0 && rIds[0] === routeId) ranRoute = true;
+                    }
+                }
+                if (!ranRoute && ca.secondHalf) {
+                    if (ca.secondHalf.routeId) {
+                        if (ca.secondHalf.routeId === routeId) ranRoute = true;
+                    } else if (ca.secondHalf.courseId) {
+                        const rIds = getCourseRouteIds(ca.secondHalf.courseId, dateStr);
+                        if (rIds.length > 0 && rIds[rIds.length > 1 ? 1 : 0] === routeId) ranRoute = true;
+                    }
+                }
+            }
+
+            if (ranRoute) {
+                if (!lastRunDateStr || dateStr > lastRunDateStr) {
+                    lastRunDateStr = dateStr;
+                }
+            }
+        }
+    };
+
+    scanAssignments(state.courseAssignments);
+    if (state.adjacentCourseAssignments) {
+        for (const mKey in state.adjacentCourseAssignments) {
+            scanAssignments(state.adjacentCourseAssignments[mKey]);
+        }
+    }
+
+    if (lastRunDateStr && (lastRunDateStr >= baseDateStr || !hasBaseRecord)) {
+        const diffFromLastRun = getDaysDiff(lastRunDateStr, targetDateStr);
+        return Math.max(0, diffFromLastRun);
+    }
+
+    if (hasBaseRecord) {
+        const diffFromBase = getDaysDiff(baseDateStr, targetDateStr);
+        return Math.max(0, numBaseDays + diffFromBase);
+    }
+
+    return 999;
+}
+window.getRouteBlankDays = getRouteBlankDays;
+
+// スタッフ×コースの走行不可（NG）状態を裏ID基準で判定（4状態: ok / first_ng / second_ng / both_ng）
+function getMemberCourseNGStatus(member, courseOrId, dateStr = null) {
+    if (!member || !courseOrId) {
+        return { mode: 'ok', isNG: false, firstNG: false, secondNG: false, routeIds: [] };
+    }
+    const crsId = typeof courseOrId === 'object' ? courseOrId.id : courseOrId;
+    const routeIds = getCourseRouteIds(courseOrId, dateStr);
+    const hasRouteNgArray = Array.isArray(member.ngRoutes);
+    const ngRoutes = hasRouteNgArray ? member.ngRoutes : [];
+    const legacyNG = (member.ngCourses || []).includes(crsId);
+
+    if (routeIds.length >= 2) {
+        const r1 = routeIds[0];
+        const r2 = routeIds[1];
+        const firstNG = hasRouteNgArray ? ngRoutes.includes(r1) : legacyNG;
+        const secondNG = hasRouteNgArray ? ngRoutes.includes(r2) : legacyNG;
+        let mode = 'ok';
+        if (firstNG && secondNG) mode = 'both_ng';
+        else if (firstNG) mode = 'first_ng';
+        else if (secondNG) mode = 'second_ng';
+        return { mode, isNG: firstNG || secondNG, firstNG, secondNG, routeIds };
+    }
+
+    if (routeIds.length === 1) {
+        const ng = hasRouteNgArray ? ngRoutes.includes(routeIds[0]) : legacyNG;
+        return { mode: ng ? 'both_ng' : 'ok', isNG: ng, firstNG: ng, secondNG: ng, routeIds };
+    }
+
+    return { mode: legacyNG ? 'both_ng' : 'ok', isNG: legacyNG, firstNG: legacyNG, secondNG: legacyNG, routeIds: [] };
+}
+window.getMemberCourseNGStatus = getMemberCourseNGStatus;
+
+function isMemberRouteNG(member, routeId) {
+    if (!member || !routeId) return false;
+    if (Array.isArray(member.ngRoutes)) {
+        return member.ngRoutes.includes(routeId);
+    }
+    return (member.ngCourses || []).some(cid => getCourseRouteIds(cid).includes(routeId));
+}
+window.isMemberRouteNG = isMemberRouteNG;
+
+function getSplitSlotDisplayName(slotObj, dateStr = null) {
+    if (!slotObj) return '';
+    if (slotObj.routeId) {
+        const r = getRouteById(slotObj.routeId);
+        if (r && r.name) return r.name;
+    }
+    if (slotObj.courseId) {
+        const c = findCourseForDate(slotObj.courseId, dateStr);
+        return c ? c.name : slotObj.courseId;
+    }
+    return '';
+}
+window.getSplitSlotDisplayName = getSplitSlotDisplayName;
+
 // スタッフが特定の日付（targetDateStr）において、特定コースを「何日ぶりに走るか（経過日数）」を動的算出
+// 裏ID（routeIds）が設定されている場合は各裏IDの直近（最小日数）を返す（案1: 直近優先）
 function getCourseBlankDays(memberId, courseId, targetDateStr = null, includeTargetDate = false) {
     if (!memberId || !courseId) return null;
     if (!targetDateStr) {
         targetDateStr = state.selectedAssignmentDate || `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}-01`;
+    }
+
+    // 裏IDが紐づいている場合は裏IDベースで算出（複数ルート時は直近優先＝最小日数）
+    const routeIds = getCourseRouteIds(courseId, targetDateStr);
+    let routeMinDays = null;
+    if (routeIds.length > 0) {
+        const vals = routeIds
+            .map(rid => getRouteBlankDays(memberId, rid, targetDateStr, includeTargetDate))
+            .filter(v => v !== null && v !== undefined);
+        if (vals.length > 0) {
+            routeMinDays = Math.min(...vals);
+            if (routeMinDays < 999) {
+                return routeMinDays;
+            }
+        }
     }
 
     const baseDateStr = state.courseHistoryBase?.baseDate || '2026-10-15';
@@ -787,7 +962,7 @@ function getCourseBlankDays(memberId, courseId, targetDateStr = null, includeTar
     }
 
     // 3. 取り込み記録も乗務実績もない場合（未経験・90日以上ブランク）
-    return 999;
+    return routeMinDays !== null ? routeMinDays : 999;
 }
 window.getCourseBlankDays = getCourseBlankDays;
 
@@ -826,3 +1001,182 @@ function isCourseRecentRun(memberId, courseId, dateStr) {
     return { isRecent: false, days: (days !== null && days !== undefined) ? Number(days) : null };
 }
 window.isCourseRecentRun = isCourseRecentRun;
+
+// ==========================================
+// ルートID（不変の裏番号）ヘルパー群
+// ==========================================
+function generateNextRouteId() {
+    let maxNum = 0;
+    (state.routes || []).forEach(r => {
+        const m = String(r.id || '').match(/^rt_(\d+)$/);
+        if (m) {
+            const n = parseInt(m[1], 10);
+            if (n > maxNum) maxNum = n;
+        }
+    });
+    return `rt_${String(maxNum + 1).padStart(3, '0')}`;
+}
+window.generateNextRouteId = generateNextRouteId;
+
+function getRouteById(routeId) {
+    if (!routeId) return null;
+    return (state.routes || []).find(r => r.id === routeId) || null;
+}
+window.getRouteById = getRouteById;
+
+function getCourseRouteIds(courseOrId, dateStr = null) {
+    if (!courseOrId) return [];
+    let crs = null;
+    if (typeof courseOrId === 'object') {
+        crs = courseOrId;
+    } else {
+        crs = findCourseForDate(courseOrId, dateStr || state.selectedAssignmentDate);
+    }
+    if (!crs || !Array.isArray(crs.routeIds)) return [];
+    return crs.routeIds.filter(Boolean);
+}
+window.getCourseRouteIds = getCourseRouteIds;
+
+function getCourseRoutes(courseOrId, dateStr = null) {
+    return getCourseRouteIds(courseOrId, dateStr).map(rid => getRouteById(rid)).filter(Boolean);
+}
+window.getCourseRoutes = getCourseRoutes;
+
+// ==========================================
+// コース構成バージョン管理（開始日チェーン方式）
+// ==========================================
+function getTodayDateStr() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function addDaysToDateStr(dateStr, deltaDays) {
+    if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return '';
+    const [y, m, d] = dateStr.split('-').map(Number);
+    const dt = new Date(y, m - 1, d + deltaDays);
+    return `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+}
+
+function sortCourseVersions() {
+    if (!Array.isArray(state.courseVersions)) return;
+    state.courseVersions.sort((a, b) => {
+        const fa = (a.effectiveFrom || '').trim();
+        const fb = (b.effectiveFrom || '').trim();
+        if (!fa && !fb) return 0;
+        if (!fa) return -1;
+        if (!fb) return 1;
+        return fa.localeCompare(fb);
+    });
+}
+
+function ensureCourseVersions() {
+    if (!Array.isArray(state.courseVersions) || state.courseVersions.length === 0) {
+        state.courseVersions = [
+            {
+                id: 'cv_default',
+                name: '基本バージョン',
+                effectiveFrom: '',
+                courses: JSON.parse(JSON.stringify(state.courses || []))
+            }
+        ];
+    }
+    sortCourseVersions();
+    const activeVer = getCourseVersionForDate(getTodayDateStr(), true);
+    if (activeVer && Array.isArray(activeVer.courses)) {
+        state.courses = activeVer.courses;
+    }
+    if (!state.editingCourseVersionId || !state.courseVersions.some(v => v.id === state.editingCourseVersionId)) {
+        state.editingCourseVersionId = activeVer ? activeVer.id : state.courseVersions[0].id;
+    }
+    return state.courseVersions;
+}
+window.ensureCourseVersions = ensureCourseVersions;
+
+function getCourseVersionForDate(dateStr = null, skipEnsure = false) {
+    if (!skipEnsure) ensureCourseVersions();
+    const versions = state.courseVersions || [];
+    if (versions.length === 0) {
+        return { id: 'cv_default', name: '基本バージョン', effectiveFrom: '', courses: state.courses || [] };
+    }
+    const target = (dateStr && /^\d{4}-\d{2}-\d{2}$/.test(dateStr)) ? dateStr : getTodayDateStr();
+    let matched = versions[0];
+    for (let i = 0; i < versions.length; i++) {
+        const ef = (versions[i].effectiveFrom || '').trim();
+        if (!ef || ef <= target) {
+            matched = versions[i];
+        } else {
+            break;
+        }
+    }
+    return matched;
+}
+window.getCourseVersionForDate = getCourseVersionForDate;
+
+function getCoursesForDate(dateStr = null) {
+    const ver = getCourseVersionForDate(dateStr);
+    return (ver && Array.isArray(ver.courses)) ? ver.courses : (state.courses || []);
+}
+window.getCoursesForDate = getCoursesForDate;
+
+function findCourseForDate(courseIdOrName, dateStr = null) {
+    if (!courseIdOrName) return null;
+    const list = getCoursesForDate(dateStr);
+    const hit = list.find(c => c.id === courseIdOrName || c.name === courseIdOrName);
+    if (hit) return hit;
+
+    // 見つからない場合は全バージョンからフォールバック検索
+    const versions = state.courseVersions || [];
+    for (let i = versions.length - 1; i >= 0; i--) {
+        const c = (versions[i].courses || []).find(x => x.id === courseIdOrName || x.name === courseIdOrName);
+        if (c) return c;
+    }
+    return (state.courses || []).find(c => c.id === courseIdOrName || c.name === courseIdOrName) || null;
+}
+window.findCourseForDate = findCourseForDate;
+
+function getCourseVersionPeriodLabel(verOrId) {
+    ensureCourseVersions();
+    const versions = state.courseVersions || [];
+    const idx = versions.findIndex(v => v === verOrId || v.id === verOrId);
+    if (idx < 0) return '';
+    const ver = versions[idx];
+    const nextVer = versions[idx + 1];
+    const fromStr = (ver.effectiveFrom || '').trim();
+    const toStr = nextVer && nextVer.effectiveFrom ? addDaysToDateStr(nextVer.effectiveFrom, -1) : '';
+    if (!fromStr && !toStr) return '全期間';
+    if (!fromStr && toStr) return `〜 ${toStr}`;
+    if (fromStr && !toStr) return `${fromStr} 〜`;
+    return `${fromStr} 〜 ${toStr}`;
+}
+window.getCourseVersionPeriodLabel = getCourseVersionPeriodLabel;
+
+function getEditingCourseVersion() {
+    ensureCourseVersions();
+    return state.courseVersions.find(v => v.id === state.editingCourseVersionId) || state.courseVersions[0];
+}
+window.getEditingCourseVersion = getEditingCourseVersion;
+
+function getAllLocalShiftMonthKeys() {
+    const keys = new Set();
+    keys.add(getCurrentMonthKey());
+    if (state.adjacentCourseAssignments) {
+        Object.keys(state.adjacentCourseAssignments).forEach(k => {
+            if (/^\d{4}-\d{2}$/.test(k)) keys.add(k);
+        });
+    }
+    if (state.adjacentSchedules) {
+        Object.keys(state.adjacentSchedules).forEach(k => {
+            if (/^\d{4}-\d{2}$/.test(k)) keys.add(k);
+        });
+    }
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const k = localStorage.key(i);
+            if (!k) continue;
+            const m = k.match(/^shift_app_(?:courses|month)_(\d{4}-\d{2})$/);
+            if (m) keys.add(m[1]);
+        }
+    } catch (e) {}
+    return Array.from(keys).sort();
+}
+window.getAllLocalShiftMonthKeys = getAllLocalShiftMonthKeys;

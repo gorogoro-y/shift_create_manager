@@ -58,7 +58,23 @@ function renderMode4() {
         } else {
             staffTableBody.innerHTML = visibleEntries.map(({ m, realIdx: idx, retired }, dispIdx) => {
                 const badgesHTML = getMemberBadgesHTML(m);
-                const ngCount = (m.ngCourses || []).length;
+                const hasRoutes = (state.routes || []).some(r => r.active !== false);
+                let ngLabel = 'NGなし';
+                let ngCount = 0;
+                if (hasRoutes) {
+                    const activeRouteIds = new Set((state.routes || []).filter(r => r.active !== false).map(r => r.id));
+                    if (Array.isArray(m.ngRoutes)) {
+                        ngCount = m.ngRoutes.filter(rid => activeRouteIds.has(rid)).length;
+                    } else {
+                        const tmp = new Set();
+                        (m.ngCourses || []).forEach(cid => getCourseRouteIds(cid).forEach(rid => { if (activeRouteIds.has(rid)) tmp.add(rid); }));
+                        ngCount = tmp.size;
+                    }
+                    if (ngCount > 0) ngLabel = `⚠️ ${ngCount}ルートNG`;
+                } else {
+                    ngCount = (m.ngCourses || []).length;
+                    if (ngCount > 0) ngLabel = `⚠️ ${ngCount}コースNG`;
+                }
                 const isFirst = idx === 0;
                 const isLast = idx === state.members.length - 1;
                 const role = getMemberRole(m);
@@ -100,7 +116,7 @@ function renderMode4() {
                             </div>
                         </td>
                         <td class="p-3 text-xs font-bold ${ngCount > 0 ? 'text-rose-600' : 'text-slate-400'}">
-                            ${ngCount > 0 ? `⚠️ ${ngCount}コースNG` : 'NGなし'}
+                            ${ngLabel}
                         </td>
                         <td class="p-3 text-right space-x-2">
                             <button onclick="openMemberEditModal('${m.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">編集</button>
@@ -112,17 +128,31 @@ function renderMode4() {
         }
     }
 
+    ensureCourseVersions();
+    const editingVer = getEditingCourseVersion();
+    const editingCourses = editingVer.courses || [];
+
+    renderCourseVersionBar();
+
     const courseCountBadge = document.getElementById('course-count-badge');
-    if (courseCountBadge) courseCountBadge.innerText = state.courses.length;
+    if (courseCountBadge) courseCountBadge.innerText = editingCourses.length;
 
     const courseTableBody = document.getElementById('course-master-table-body');
     if (courseTableBody) {
-        state.courses.sort((a, b) => (a.order || 0) - (b.order || 0));
-        courseTableBody.innerHTML = state.courses.map((crs, idx) => {
-            const ngStaffCount = state.members.filter(m => m.ngCourses && m.ngCourses.includes(crs.id)).length;
+        editingCourses.sort((a, b) => (a.order || 0) - (b.order || 0));
+        courseTableBody.innerHTML = editingCourses.map((crs, idx) => {
+            const ngStaffCount = state.members.filter(m => getMemberCourseNGStatus(m, crs).isNG).length;
             const isReq = crs.isRequired !== false;
             const isFirst = idx === 0;
-            const isLast = idx === state.courses.length - 1;
+            const isLast = idx === editingCourses.length - 1;
+            const routeIds = getCourseRouteIds(crs);
+            const routeBadgesHtml = routeIds.length > 0
+                ? routeIds.map(rid => {
+                    const r = getRouteById(rid);
+                    const rName = r ? r.name : '不明';
+                    return `<span class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-teal-50 text-teal-800 border border-teal-200 text-[10px] font-bold"><span class="font-mono text-teal-600">${rid}</span><span>${rName}</span></span>`;
+                }).join(' ')
+                : '<span class="text-[11px] text-slate-400">未設定</span>';
             return `
                 <tr class="border-b border-slate-200 hover:bg-slate-50">
                     <td class="p-3 text-center">
@@ -140,6 +170,9 @@ function renderMode4() {
                         </span>
                     </td>
                     <td class="p-3 font-bold text-slate-800">${crs.name}</td>
+                    <td class="p-3">
+                        <div class="flex items-center gap-1 flex-wrap">${routeBadgesHtml}</div>
+                    </td>
                     <td class="p-3 text-xs font-bold ${ngStaffCount > 0 ? 'text-rose-600' : 'text-slate-400'}">
                         ${ngStaffCount > 0 ? `⚠️ ${ngStaffCount}名が担当不可` : '担当不可なし'}
                     </td>
@@ -151,6 +184,8 @@ function renderMode4() {
             `;
         }).join('');
     }
+
+    renderRouteMasterTable();
 
     // コース選択グループ（いずれか選択枠）のレンダリング
     const groupCountBadge = document.getElementById('course-group-count-badge');
@@ -289,22 +324,48 @@ function renderMode4() {
     }
 }
 
+function populateCourseRouteSelects(selectedRouteIds = []) {
+    const sel1 = document.getElementById('course-modal-route-1');
+    const sel2 = document.getElementById('course-modal-route-2');
+    if (!sel1 || !sel2) return;
+
+    const r1 = selectedRouteIds[0] || '';
+    const r2 = selectedRouteIds[1] || '';
+    const routes = (state.routes || []).filter(r => r.active !== false || r.id === r1 || r.id === r2);
+
+    const buildOpts = (emptyLabel, currentVal) => {
+        const opts = [`<option value="">${emptyLabel}</option>`];
+        routes.forEach(r => {
+            const inactiveMark = r.active === false ? ' [廃止]' : '';
+            opts.push(`<option value="${r.id}" ${r.id === currentVal ? 'selected' : ''}>${r.id} : ${r.name}${inactiveMark}</option>`);
+        });
+        return opts.join('');
+    };
+
+    sel1.innerHTML = buildOpts('-- 未設定 --', r1);
+    sel2.innerHTML = buildOpts('-- なし（単独） --', r2);
+}
+
 function openCourseModal(id = null) {
+    const editingVer = getEditingCourseVersion();
+    const editingCourses = editingVer.courses || [];
     document.getElementById('course-modal-id').value = id || '';
-    document.getElementById('course-modal-title').innerText = id ? 'コースの編集' : 'コースの追加';
+    document.getElementById('course-modal-title').innerText = id ? `コースの編集（${editingVer.name}）` : `コースの追加（${editingVer.name}）`;
 
     if (id) {
-        const crs = state.courses.find(c => c.id === id);
+        const crs = editingCourses.find(c => c.id === id);
         if (crs) {
             document.getElementById('course-modal-order').value = crs.order || 1;
             document.getElementById('course-modal-name').value = crs.name;
             document.getElementById('course-modal-required').value = crs.isRequired !== false ? 'true' : 'false';
+            populateCourseRouteSelects(getCourseRouteIds(crs));
         }
     } else {
-        const nextOrder = state.courses.length > 0 ? Math.max(...state.courses.map(c => c.order || 0)) + 1 : 1;
+        const nextOrder = editingCourses.length > 0 ? Math.max(...editingCourses.map(c => c.order || 0)) + 1 : 1;
         document.getElementById('course-modal-order').value = nextOrder;
         document.getElementById('course-modal-name').value = '';
         document.getElementById('course-modal-required').value = 'true';
+        populateCourseRouteSelects([]);
     }
     document.getElementById('course-modal').classList.remove('hidden');
 }
@@ -314,41 +375,50 @@ function closeCourseModal() {
 }
 
 function saveCourse() {
+    const editingVer = getEditingCourseVersion();
+    if (!Array.isArray(editingVer.courses)) editingVer.courses = [];
+    const editingCourses = editingVer.courses;
+
     const id = document.getElementById('course-modal-id').value;
     const order = parseInt(document.getElementById('course-modal-order').value) || 1;
     const name = document.getElementById('course-modal-name').value.trim();
     const isRequired = document.getElementById('course-modal-required').value === 'true';
+    const r1 = document.getElementById('course-modal-route-1')?.value || '';
+    const r2 = document.getElementById('course-modal-route-2')?.value || '';
+    const routeIds = [];
+    if (r1) routeIds.push(r1);
+    if (r2 && r2 !== r1) routeIds.push(r2);
 
     if (!name) return;
 
     if (id) {
-        const crs = state.courses.find(c => c.id === id);
+        const crs = editingCourses.find(c => c.id === id);
         if (crs) {
             crs.order = order;
             crs.name = name;
             crs.isRequired = isRequired;
+            crs.routeIds = routeIds;
         }
     } else {
-        state.courses.push({
+        editingCourses.push({
             id: 'c_' + Date.now(),
             order: order,
             name: name,
-            isRequired: isRequired
+            isRequired: isRequired,
+            routeIds: routeIds
         });
     }
 
+    ensureCourseVersions();
     closeCourseModal();
     renderAll();
     saveMasterToCloud(true);
 }
 
 function deleteCourse(id) {
-    state.courses = state.courses.filter(c => c.id !== id);
-    state.members.forEach(m => {
-        if (m.ngCourses) {
-            m.ngCourses = m.ngCourses.filter(cid => cid !== id);
-        }
-    });
+    const editingVer = getEditingCourseVersion();
+    editingVer.courses = (editingVer.courses || []).filter(c => c.id !== id);
+    ensureCourseVersions();
     renderAll();
     saveMasterToCloud(true);
 }
@@ -444,9 +514,12 @@ function executeCourseImport() {
     const text = document.getElementById('course-import-textarea').value.trim();
     if (!text) return;
 
+    const editingVer = getEditingCourseVersion();
+    if (!Array.isArray(editingVer.courses)) editingVer.courses = [];
+
     const mode = document.querySelector('input[name="course-import-mode"]:checked').value;
     if (mode === 'replace') {
-        state.courses = [];
+        editingVer.courses = [];
     }
 
     const lines = text.split('\n').map(l => l.trim()).filter(l => l.length > 0);
@@ -454,7 +527,7 @@ function executeCourseImport() {
 
     lines.forEach((line, idx) => {
         const parts = line.split(/[\t,]/).map(p => p.trim());
-        let order = (state.courses.length + 1);
+        let order = (editingVer.courses.length + 1);
         let name = '';
         let isRequired = true;
 
@@ -479,7 +552,7 @@ function executeCourseImport() {
         }
 
         if (name) {
-            state.courses.push({
+            editingVer.courses.push({
                 id: 'c_' + Date.now() + '_' + idx,
                 order: order,
                 name: name,
@@ -489,10 +562,11 @@ function executeCourseImport() {
         }
     });
 
+    ensureCourseVersions();
     closeCourseImportModal();
     renderAll();
     saveMasterToCloud(true);
-    showMessageModal(`${addedCount}件のコースを取り込みました！`);
+    showMessageModal(`「${editingVer.name}」に${addedCount}件のコースを取り込みました！`);
 }
 
 function populateMemberMonthSelects(prefix, ymStr) {
@@ -577,16 +651,39 @@ function openMemberEditModal(memberId = null) {
     }).join('');
 
     const ngContainer = document.getElementById('member-edit-ng-courses-container');
-    const currentNG = member ? (member.ngCourses || []) : [];
-    ngContainer.innerHTML = state.courses.map(crs => {
-        const isNG = currentNG.includes(crs.id);
-        return `
-            <label class="flex items-center gap-1.5 p-1.5 rounded-md border text-xs cursor-pointer transition select-none ${isNG ? 'bg-rose-50 border-rose-300 text-rose-800 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}">
-                <input type="checkbox" value="${crs.id}" class="member-ng-checkbox text-rose-600 rounded" ${isNG ? 'checked' : ''}>
-                <span class="truncate">${crs.order}. ${crs.name}</span>
-            </label>
-        `;
-    }).join('');
+    const activeRoutes = (state.routes || []).filter(r => r.active !== false);
+    if (activeRoutes.length > 0) {
+        let currentNgRoutes = [];
+        if (member) {
+            if (Array.isArray(member.ngRoutes)) {
+                currentNgRoutes = member.ngRoutes;
+            } else {
+                const initSet = new Set();
+                (member.ngCourses || []).forEach(cid => getCourseRouteIds(cid).forEach(rid => initSet.add(rid)));
+                currentNgRoutes = Array.from(initSet);
+            }
+        }
+        ngContainer.innerHTML = activeRoutes.map(r => {
+            const isNG = currentNgRoutes.includes(r.id);
+            return `
+                <label class="flex items-center gap-1.5 p-1.5 rounded-md border text-xs cursor-pointer transition select-none ${isNG ? 'bg-rose-50 border-rose-300 text-rose-800 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}" title="${r.id} : ${r.name}${r.memo ? ' (' + r.memo + ')' : ''}">
+                    <input type="checkbox" value="${r.id}" class="member-ng-route-checkbox text-rose-600 rounded" ${isNG ? 'checked' : ''}>
+                    <span class="truncate"><span class="font-mono text-[10px] text-teal-700 mr-0.5">${r.id}</span>${r.name}</span>
+                </label>
+            `;
+        }).join('');
+    } else {
+        const currentNG = member ? (member.ngCourses || []) : [];
+        ngContainer.innerHTML = state.courses.map(crs => {
+            const isNG = currentNG.includes(crs.id);
+            return `
+                <label class="flex items-center gap-1.5 p-1.5 rounded-md border text-xs cursor-pointer transition select-none ${isNG ? 'bg-rose-50 border-rose-300 text-rose-800 font-bold' : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-100'}">
+                    <input type="checkbox" value="${crs.id}" class="member-ng-checkbox text-rose-600 rounded" ${isNG ? 'checked' : ''}>
+                    <span class="truncate">${crs.order}. ${crs.name}</span>
+                </label>
+            `;
+        }).join('');
+    }
 
     // 休みルール設定の反映
     const rule = member ? member.holidayRule : null;
@@ -648,8 +745,21 @@ function saveMemberEdit() {
     const attrCbs = document.querySelectorAll('.member-attr-checkbox:checked');
     const selectedAttrs = Array.from(attrCbs).map(cb => cb.value);
 
-    const ngCbs = document.querySelectorAll('.member-ng-checkbox:checked');
-    const selectedNGs = Array.from(ngCbs).map(cb => cb.value);
+    const hasRouteNgCbs = document.querySelectorAll('.member-ng-route-checkbox').length > 0;
+    let selectedNgRoutes = null;
+    let selectedNGs = [];
+    if (hasRouteNgCbs) {
+        selectedNgRoutes = Array.from(document.querySelectorAll('.member-ng-route-checkbox:checked')).map(cb => cb.value);
+        const ngRouteSet = new Set(selectedNgRoutes);
+        // 後方互換のため、紐づく全ルートがNGのコースを ngCourses にも同期
+        selectedNGs = (state.courses || []).filter(crs => {
+            const rIds = getCourseRouteIds(crs);
+            return rIds.length > 0 && rIds.every(rid => ngRouteSet.has(rid));
+        }).map(crs => crs.id);
+    } else {
+        const ngCbs = document.querySelectorAll('.member-ng-checkbox:checked');
+        selectedNGs = Array.from(ngCbs).map(cb => cb.value);
+    }
 
     const ruleTypeEl = document.querySelector('input[name="member-holiday-rule-type"]:checked');
     const ruleType = ruleTypeEl ? ruleTypeEl.value : 'none';
@@ -675,10 +785,11 @@ function saveMemberEdit() {
             member.retireMonth = retireMonth;
             member.attributes = selectedAttrs;
             member.ngCourses = selectedNGs;
+            if (selectedNgRoutes !== null) member.ngRoutes = selectedNgRoutes;
             member.holidayRule = holidayRule;
         }
     } else {
-        state.members.push({
+        const newMember = {
             id: 'm_' + Date.now(),
             name: newName,
             role: selectedRole,
@@ -687,7 +798,9 @@ function saveMemberEdit() {
             attributes: selectedAttrs,
             ngCourses: selectedNGs,
             holidayRule: holidayRule
-        });
+        };
+        if (selectedNgRoutes !== null) newMember.ngRoutes = selectedNgRoutes;
+        state.members.push(newMember);
     }
 
     closeMemberEditModal();
@@ -726,19 +839,22 @@ function moveMember(index, direction) {
 }
 
 function moveCourse(index, direction) {
-    state.courses.sort((a, b) => (a.order || 0) - (b.order || 0));
+    const editingVer = getEditingCourseVersion();
+    const editingCourses = editingVer.courses || [];
+    editingCourses.sort((a, b) => (a.order || 0) - (b.order || 0));
 
     const newIndex = index + direction;
-    if (newIndex < 0 || newIndex >= state.courses.length) return;
+    if (newIndex < 0 || newIndex >= editingCourses.length) return;
 
-    const temp = state.courses[index];
-    state.courses[index] = state.courses[newIndex];
-    state.courses[newIndex] = temp;
+    const temp = editingCourses[index];
+    editingCourses[index] = editingCourses[newIndex];
+    editingCourses[newIndex] = temp;
 
-    state.courses.forEach((crs, i) => {
+    editingCourses.forEach((crs, i) => {
         crs.order = i + 1;
     });
 
+    ensureCourseVersions();
     renderAll();
     saveMasterToCloud(true);
 }
@@ -1226,3 +1342,833 @@ function deleteHolidayType(id) {
     renderAll();
     saveMasterToCloud(true);
 }
+
+// ==========================================
+// ルートID（裏番号）マスター管理・過去データ一括移行
+// ==========================================
+
+function getCoursesContainingRoute(routeId) {
+    const editingVer = getEditingCourseVersion();
+    return (editingVer?.courses || []).filter(c => getCourseRouteIds(c).includes(routeId));
+}
+
+// --- コース構成バージョン管理UI ---
+function renderCourseVersionBar() {
+    ensureCourseVersions();
+    const tabsEl = document.getElementById('course-version-tabs');
+    const infoEl = document.getElementById('course-version-info-line');
+    const delBtn = document.getElementById('course-version-delete-btn');
+    if (!tabsEl) return;
+
+    const versions = state.courseVersions || [];
+    const editingVer = getEditingCourseVersion();
+
+    tabsEl.innerHTML = versions.map(v => {
+        const isSelected = v.id === editingVer.id;
+        const period = getCourseVersionPeriodLabel(v);
+        return `
+            <button type="button"
+                    onclick="selectEditingCourseVersion('${v.id}')"
+                    class="px-2.5 py-1 rounded-lg text-xs font-bold transition border ${isSelected ? 'bg-sky-600 text-white border-sky-700 shadow-2xs' : 'bg-white text-slate-700 border-slate-300 hover:bg-sky-100/70'}">
+                <span>${v.name}</span>
+                <span class="ml-1 text-[10px] ${isSelected ? 'text-sky-100' : 'text-slate-400'}">(${period})</span>
+            </button>
+        `;
+    }).join('');
+
+    if (infoEl) {
+        const period = getCourseVersionPeriodLabel(editingVer);
+        infoEl.innerHTML = `現在編集中：<span class="underline">${editingVer.name}</span>（適用期間：<span class="font-mono">${period}</span> ／ ${(editingVer.courses || []).length}コース）※他タブでは日付に応じて自動切替されます`;
+    }
+    if (delBtn) {
+        delBtn.classList.toggle('hidden', versions.length <= 1);
+    }
+}
+
+function selectEditingCourseVersion(verId) {
+    state.editingCourseVersionId = verId;
+    renderMode4();
+}
+window.selectEditingCourseVersion = selectEditingCourseVersion;
+
+function openCourseVersionModal(mode = 'create') {
+    ensureCourseVersions();
+    const modal = document.getElementById('course-version-modal');
+    if (!modal) return;
+
+    const editingVer = getEditingCourseVersion();
+    document.getElementById('course-version-modal-mode').value = mode;
+    document.getElementById('course-version-modal-id').value = mode === 'edit' ? editingVer.id : '';
+    document.getElementById('course-version-modal-title').innerText = mode === 'edit' ? '📅 バージョンの開始日・名前編集' : '📅 新バージョンの作成（コピー）';
+    document.getElementById('course-version-modal-copy-note')?.classList.toggle('hidden', mode === 'edit');
+
+    if (mode === 'edit') {
+        document.getElementById('course-version-modal-name').value = editingVer.name || '';
+        document.getElementById('course-version-modal-from').value = editingVer.effectiveFrom || '';
+    } else {
+        document.getElementById('course-version-modal-name').value = '';
+        document.getElementById('course-version-modal-from').value = '';
+    }
+
+    modal.classList.remove('hidden');
+}
+window.openCourseVersionModal = openCourseVersionModal;
+
+function closeCourseVersionModal() {
+    document.getElementById('course-version-modal')?.classList.add('hidden');
+}
+window.closeCourseVersionModal = closeCourseVersionModal;
+
+function saveCourseVersion() {
+    ensureCourseVersions();
+    const mode = document.getElementById('course-version-modal-mode').value;
+    const targetId = document.getElementById('course-version-modal-id').value;
+    const name = document.getElementById('course-version-modal-name').value.trim();
+    const effectiveFrom = (document.getElementById('course-version-modal-from').value || '').trim();
+
+    if (!name) {
+        showMessageModal("バージョン名を入力してください。");
+        return;
+    }
+
+    if (mode === 'create' && !effectiveFrom) {
+        showMessageModal("新バージョンの有効開始日を指定してください。");
+        return;
+    }
+
+    // 同じ開始日の重複チェック
+    const dup = state.courseVersions.find(v => v.id !== targetId && (v.effectiveFrom || '') === effectiveFrom);
+    if (dup) {
+        showMessageModal(`開始日「${effectiveFrom || '基本(空欄)'}」はすでに「${dup.name}」で使用されています。別の日付を指定してください。`);
+        return;
+    }
+
+    if (mode === 'edit') {
+        const ver = state.courseVersions.find(v => v.id === targetId);
+        if (ver) {
+            ver.name = name;
+            ver.effectiveFrom = effectiveFrom;
+        }
+    } else {
+        const srcVer = getEditingCourseVersion();
+        const newVer = {
+            id: 'cv_' + Date.now(),
+            name: name,
+            effectiveFrom: effectiveFrom,
+            courses: JSON.parse(JSON.stringify(srcVer.courses || []))
+        };
+        state.courseVersions.push(newVer);
+        state.editingCourseVersionId = newVer.id;
+    }
+
+    ensureCourseVersions();
+    closeCourseVersionModal();
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.saveCourseVersion = saveCourseVersion;
+
+function deleteEditingCourseVersion() {
+    ensureCourseVersions();
+    if (state.courseVersions.length <= 1) {
+        showMessageModal("最低1つのバージョンが必要なため削除できません。");
+        return;
+    }
+    const editingVer = getEditingCourseVersion();
+    if (!confirm(`バージョン「${editingVer.name}（${getCourseVersionPeriodLabel(editingVer)}）」を削除しますか？`)) {
+        return;
+    }
+    state.courseVersions = state.courseVersions.filter(v => v.id !== editingVer.id);
+    state.editingCourseVersionId = state.courseVersions[0].id;
+    ensureCourseVersions();
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.deleteEditingCourseVersion = deleteEditingCourseVersion;
+
+function renderRouteMasterTable() {
+    const badge = document.getElementById('route-count-badge');
+    const tbody = document.getElementById('route-master-table-body');
+    if (!tbody) return;
+
+    const allRoutes = state.routes || [];
+    const activeCount = allRoutes.filter(r => r.active !== false).length;
+    if (badge) badge.innerText = activeCount;
+
+    const showInactive = document.getElementById('settings-show-inactive-routes-cb')?.checked || false;
+    const visibleRoutes = allRoutes.filter(r => showInactive || r.active !== false);
+
+    if (visibleRoutes.length === 0) {
+        tbody.innerHTML = `
+            <tr>
+                <td colspan="6" class="p-6 text-center text-slate-400 font-bold bg-slate-50">
+                    登録されているルートIDがありません。「⚡ コースから自動生成」または「＋ ルートを追加」から作成してください。
+                </td>
+            </tr>
+        `;
+        return;
+    }
+
+    tbody.innerHTML = visibleRoutes.map(r => {
+        const isActive = r.active !== false;
+        const ownerCourses = getCoursesContainingRoute(r.id);
+        const ownerHtml = ownerCourses.length > 0
+            ? ownerCourses.map(c => `<span class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-800 border border-sky-200 text-[11px] font-bold">${c.name}</span>`).join(' ')
+            : '<span class="text-xs text-slate-400">未所属</span>';
+
+        return `
+            <tr class="border-b border-slate-200 ${isActive ? 'hover:bg-slate-50' : 'bg-slate-100/80 text-slate-400'}">
+                <td class="p-3 font-mono text-xs font-black ${isActive ? 'text-teal-700' : 'text-slate-400'}">${r.id}</td>
+                <td class="p-3 font-bold ${isActive ? 'text-slate-800' : 'text-slate-500 line-through'}">${r.name}</td>
+                <td class="p-3"><div class="flex items-center gap-1 flex-wrap">${ownerHtml}</div></td>
+                <td class="p-3 text-xs text-slate-500">${r.memo || ''}</td>
+                <td class="p-3 text-center">
+                    <span class="px-2 py-0.5 rounded text-[11px] font-black ${isActive ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-slate-200 text-slate-600 border border-slate-300'}">
+                        ${isActive ? '有効' : '廃止'}
+                    </span>
+                </td>
+                <td class="p-3 text-right space-x-1.5">
+                    <button onclick="openRouteModal('${r.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs font-bold">編集</button>
+                    <button onclick="toggleRouteActive('${r.id}')" class="px-2 py-1 ${isActive ? 'bg-amber-100 hover:bg-amber-200 text-amber-800' : 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800'} rounded text-xs font-bold">
+                        ${isActive ? '廃止' : '復活'}
+                    </button>
+                </td>
+            </tr>
+        `;
+    }).join('');
+}
+
+function openRouteModal(id = null) {
+    const modal = document.getElementById('route-modal');
+    if (!modal) return;
+    document.getElementById('route-modal-id').value = id || '';
+    document.getElementById('route-modal-title').innerText = id ? '🔑 ルートの編集' : '🔑 ルートの追加';
+
+    if (id) {
+        const r = getRouteById(id);
+        if (!r) return;
+        document.getElementById('route-modal-id-display').innerText = r.id;
+        document.getElementById('route-modal-name').value = r.name || '';
+        document.getElementById('route-modal-memo').value = r.memo || '';
+        document.getElementById('route-modal-active').checked = r.active !== false;
+    } else {
+        document.getElementById('route-modal-id-display').innerText = generateNextRouteId();
+        document.getElementById('route-modal-name').value = '';
+        document.getElementById('route-modal-memo').value = '';
+        document.getElementById('route-modal-active').checked = true;
+    }
+    modal.classList.remove('hidden');
+}
+window.openRouteModal = openRouteModal;
+
+function closeRouteModal() {
+    document.getElementById('route-modal')?.classList.add('hidden');
+}
+window.closeRouteModal = closeRouteModal;
+
+function saveRoute() {
+    const id = document.getElementById('route-modal-id').value;
+    const name = document.getElementById('route-modal-name').value.trim();
+    const memo = document.getElementById('route-modal-memo').value.trim();
+    const active = document.getElementById('route-modal-active').checked;
+
+    if (!name) {
+        showMessageModal("ルート名を入力してください。");
+        return;
+    }
+    if (!Array.isArray(state.routes)) state.routes = [];
+
+    if (id) {
+        const r = getRouteById(id);
+        if (r) {
+            r.name = name;
+            r.memo = memo;
+            r.active = active;
+        }
+    } else {
+        state.routes.push({
+            id: generateNextRouteId(),
+            name: name,
+            memo: memo,
+            active: active
+        });
+    }
+
+    closeRouteModal();
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.saveRoute = saveRoute;
+
+function toggleRouteActive(id) {
+    const r = getRouteById(id);
+    if (!r) return;
+    r.active = (r.active === false);
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.toggleRouteActive = toggleRouteActive;
+
+// --- コースからルートID自動生成 ---
+function openRouteAutoGenModal() {
+    const modal = document.getElementById('route-autogen-modal');
+    const listEl = document.getElementById('route-autogen-list');
+    if (!modal || !listEl) return;
+
+    const editingVer = getEditingCourseVersion();
+    const sortedCourses = [...(editingVer?.courses || [])].sort((a, b) => (a.order || 0) - (b.order || 0));
+    listEl.innerHTML = sortedCourses.map(crs => {
+        const existing = getCourseRouteIds(crs);
+        const alreadyLinked = existing.length > 0;
+        return `
+            <label class="flex items-center justify-between gap-3 px-3 py-2 text-xs ${alreadyLinked ? 'bg-slate-50 text-slate-400' : 'hover:bg-teal-50/50 cursor-pointer'}">
+                <div class="flex items-center gap-2.5">
+                    <input type="checkbox"
+                           class="route-autogen-split-cb rounded text-teal-600"
+                           data-course-id="${crs.id}"
+                           ${alreadyLinked ? 'disabled' : ''}
+                           onchange="updateRouteAutoGenSummary()">
+                    <span class="font-bold ${alreadyLinked ? 'text-slate-400' : 'text-slate-800'}">${crs.name}</span>
+                    <span class="text-[10px] px-1.5 py-0.2 rounded ${crs.isRequired !== false ? 'bg-indigo-50 text-indigo-700' : 'bg-amber-50 text-amber-700'} font-bold">
+                        ${crs.isRequired !== false ? '必須' : '任意'}
+                    </span>
+                </div>
+                <div class="text-[11px] font-bold">
+                    ${alreadyLinked
+                        ? `<span class="text-teal-600">紐づけ済 (${existing.join(', ')})</span>`
+                        : `<span class="route-autogen-mode-label text-slate-500" data-course-id="${crs.id}">単独（1ルート）</span>`
+                    }
+                </div>
+            </label>
+        `;
+    }).join('');
+
+    updateRouteAutoGenSummary();
+    modal.classList.remove('hidden');
+}
+window.openRouteAutoGenModal = openRouteAutoGenModal;
+
+function closeRouteAutoGenModal() {
+    document.getElementById('route-autogen-modal')?.classList.add('hidden');
+}
+window.closeRouteAutoGenModal = closeRouteAutoGenModal;
+
+function setAllRouteAutoGenSplit(isSplit) {
+    document.querySelectorAll('.route-autogen-split-cb:not(:disabled)').forEach(cb => {
+        cb.checked = isSplit;
+    });
+    updateRouteAutoGenSummary();
+}
+window.setAllRouteAutoGenSplit = setAllRouteAutoGenSplit;
+
+function updateRouteAutoGenSummary() {
+    const cbs = Array.from(document.querySelectorAll('.route-autogen-split-cb:not(:disabled)'));
+    let splitCount = 0;
+    let singleCount = 0;
+    cbs.forEach(cb => {
+        const lbl = document.querySelector(`.route-autogen-mode-label[data-course-id="${cb.dataset.courseId}"]`);
+        if (cb.checked) {
+            splitCount++;
+            if (lbl) {
+                lbl.textContent = '分割（2ルート：前・後）';
+                lbl.className = 'route-autogen-mode-label text-teal-700 font-black';
+            }
+        } else {
+            singleCount++;
+            if (lbl) {
+                lbl.textContent = '単独（1ルート）';
+                lbl.className = 'route-autogen-mode-label text-slate-500';
+            }
+        }
+    });
+    const sumEl = document.getElementById('route-autogen-summary');
+    if (sumEl) {
+        const totalNewRoutes = splitCount * 2 + singleCount;
+        sumEl.textContent = cbs.length === 0
+            ? 'すべてのコースが紐づけ済みです'
+            : `対象 ${cbs.length}コース（分割 ${splitCount} / 単独 ${singleCount}）→ 新規 ${totalNewRoutes}ルート発行`;
+    }
+}
+window.updateRouteAutoGenSummary = updateRouteAutoGenSummary;
+
+function executeRouteAutoGen() {
+    if (!Array.isArray(state.routes)) state.routes = [];
+    const cbs = Array.from(document.querySelectorAll('.route-autogen-split-cb:not(:disabled)'));
+    if (cbs.length === 0) {
+        closeRouteAutoGenModal();
+        showMessageModal("新規に発行する未紐づけコースがありませんでした。");
+        return;
+    }
+
+    const editingVer = getEditingCourseVersion();
+    const editingCourses = editingVer?.courses || [];
+    let createdRoutes = 0;
+    let linkedCourses = 0;
+    cbs.forEach(cb => {
+        const crs = editingCourses.find(c => c.id === cb.dataset.courseId);
+        if (!crs) return;
+        if (getCourseRouteIds(crs).length > 0) return;
+
+        if (cb.checked) {
+            const id1 = generateNextRouteId();
+            state.routes.push({ id: id1, name: `${crs.name}前`, memo: `${crs.name}コース前半`, active: true });
+            const id2 = generateNextRouteId();
+            state.routes.push({ id: id2, name: `${crs.name}後`, memo: `${crs.name}コース後半`, active: true });
+            crs.routeIds = [id1, id2];
+            createdRoutes += 2;
+        } else {
+            const id1 = generateNextRouteId();
+            state.routes.push({ id: id1, name: crs.name, memo: `${crs.name}コース単独`, active: true });
+            crs.routeIds = [id1];
+            createdRoutes += 1;
+        }
+        linkedCourses++;
+    });
+
+    closeRouteAutoGenModal();
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+    showMessageModal(`${linkedCourses}コースに計${createdRoutes}件のルートIDを自動生成して紐づけました！`);
+}
+window.executeRouteAutoGen = executeRouteAutoGen;
+
+// --- 別プロジェクト向けコピー ---
+async function copyRoutesForExternalProject(format = 'tsv') {
+    const routes = state.routes || [];
+    if (routes.length === 0) {
+        showMessageModal("コピーするルートIDがありません。先に「コースから自動生成」または「ルートを追加」を行ってください。");
+        return;
+    }
+
+    let text = '';
+    if (format === 'json') {
+        const payload = routes.map(r => ({
+            routeId: r.id,
+            name: r.name,
+            courses: getCoursesContainingRoute(r.id).map(c => c.name),
+            active: r.active !== false,
+            memo: r.memo || ''
+        }));
+        text = JSON.stringify(payload, null, 2);
+    } else {
+        const header = ['ルートID', 'ルート名', '現在所属コース', '状態', 'メモ'].join('\t');
+        const rows = routes.map(r => {
+            const ownerNames = getCoursesContainingRoute(r.id).map(c => c.name).join(', ');
+            return [r.id, r.name, ownerNames, r.active !== false ? '有効' : '廃止', r.memo || ''].join('\t');
+        });
+        text = [header, ...rows].join('\n');
+    }
+
+    try {
+        await navigator.clipboard.writeText(text);
+        showMessageModal(`ルートID一覧（${routes.length}件・TSV形式）をクリップボードにコピーしました！\nスプレッドシートや別プロジェクトへそのまま貼り付けできます。`);
+    } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showMessageModal(`ルートID一覧（${routes.length}件・TSV形式）をコピーしました！`);
+    }
+}
+window.copyRoutesForExternalProject = copyRoutesForExternalProject;
+
+// --- 移行前フルバックアップ（全月＋マスタ） ---
+async function downloadFullRouteBackup() {
+    try {
+        const monthsData = typeof fetchAllShiftMonthsData === 'function' ? await fetchAllShiftMonthsData() : {};
+        const backupObj = {
+            backupType: 'full_route_migration_backup',
+            exportedAt: new Date().toISOString(),
+            master: {
+                members: state.members,
+                courses: state.courses,
+                courseVersions: state.courseVersions || [],
+                routes: state.routes || [],
+                courseGroups: state.courseGroups || [],
+                shiftTypes: state.shiftTypes,
+                colorTypes: state.colorTypes,
+                staffAttributes: state.staffAttributes,
+                holidayTypes: state.holidayTypes,
+                generatorRules: state.generatorRules,
+                printBranchTitle: state.printBranchTitle,
+                courseHistoryBase: state.courseHistoryBase,
+                courseHistoryAlertDays: state.courseHistoryAlertDays,
+                courseHistoryAlertColor: state.courseHistoryAlertColor,
+                courseHistoryRecentDays: state.courseHistoryRecentDays,
+                courseHistoryRecentColor: state.courseHistoryRecentColor,
+                courseCompatData: state.courseCompatData
+            },
+            months: monthsData
+        };
+
+        const d = new Date();
+        const stamp = `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, '0')}${String(d.getDate()).padStart(2, '0')}_${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}${String(d.getSeconds()).padStart(2, '0')}`;
+        const blob = new Blob([JSON.stringify(backupObj, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `shift_full_backup_${stamp}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        const monthCount = Object.keys(monthsData).length;
+        showMessageModal(`事前バックアップを保存しました！（マスタ設定 ＋ ${monthCount}ヶ月分のシフトデータ）`);
+    } catch (e) {
+        console.error('Full backup error:', e);
+        showMessageModal("バックアップの作成中にエラーが発生しました。");
+    }
+}
+window.downloadFullRouteBackup = downloadFullRouteBackup;
+
+// --- フルバックアップからの完全復元 ---
+function triggerFullRouteBackupRestore() {
+    const inp = document.getElementById('full-route-backup-file-input');
+    if (inp) {
+        inp.value = '';
+        inp.click();
+    }
+}
+window.triggerFullRouteBackupRestore = triggerFullRouteBackupRestore;
+
+async function handleFullRouteBackupRestore(event) {
+    const file = event?.target?.files?.[0];
+    if (!file) return;
+
+    try {
+        const text = await file.text();
+        const data = JSON.parse(text);
+
+        if (!data || data.backupType !== 'full_route_migration_backup' || !data.master || !data.months) {
+            showMessageModal("このファイルは「移行前バックアップ」のJSONファイルではありません。\n（「💾 移行前バックアップ」ボタンで保存したファイルを選択してください）");
+            return;
+        }
+
+        const monthKeys = Object.keys(data.months).filter(k => /^\d{4}-\d{2}$/.test(k)).sort();
+        const staffCount = Array.isArray(data.master.members) ? data.master.members.length : 0;
+        const routeCount = Array.isArray(data.master.routes) ? data.master.routes.length : 0;
+        const exportedStr = data.exportedAt ? new Date(data.exportedAt).toLocaleString('ja-JP') : '不明';
+
+        const ok = confirm(
+            `以下のバックアップから全データを完全復元します。\n現在のクラウドおよびローカルデータは上書きされます。よろしいですか？\n\n` +
+            `・保存日時：${exportedStr}\n` +
+            `・スタッフ：${staffCount}名 / ルート：${routeCount}件\n` +
+            `・対象月（${monthKeys.length}ヶ月）：${monthKeys.join(', ') || 'なし'}`
+        );
+        if (!ok) return;
+
+        // 1. マスタ設定を復元
+        const m = data.master;
+        if (Array.isArray(m.members)) state.members = m.members;
+        if (Array.isArray(m.courses)) state.courses = m.courses;
+        state.courseVersions = Array.isArray(m.courseVersions) ? m.courseVersions : [];
+        state.routes = Array.isArray(m.routes) ? m.routes : [];
+        if (Array.isArray(m.courseGroups)) state.courseGroups = m.courseGroups;
+        if (Array.isArray(m.shiftTypes)) state.shiftTypes = m.shiftTypes;
+        if (Array.isArray(m.colorTypes)) state.colorTypes = m.colorTypes;
+        if (Array.isArray(m.staffAttributes)) state.staffAttributes = m.staffAttributes;
+        if (Array.isArray(m.holidayTypes)) state.holidayTypes = m.holidayTypes;
+        if (m.generatorRules) state.generatorRules = m.generatorRules;
+        if (m.printBranchTitle) state.printBranchTitle = m.printBranchTitle;
+        if (m.courseHistoryBase) state.courseHistoryBase = m.courseHistoryBase;
+        if (m.courseHistoryAlertDays !== undefined) state.courseHistoryAlertDays = m.courseHistoryAlertDays;
+        if (m.courseHistoryAlertColor) state.courseHistoryAlertColor = m.courseHistoryAlertColor;
+        if (m.courseHistoryRecentDays !== undefined) state.courseHistoryRecentDays = m.courseHistoryRecentDays;
+        if (m.courseHistoryRecentColor) state.courseHistoryRecentColor = m.courseHistoryRecentColor;
+        if (m.courseCompatData) state.courseCompatData = m.courseCompatData;
+
+        if (typeof ensureCourseVersions === 'function') ensureCourseVersions();
+
+        // 2. 全月のシフトデータを復元（ローカル＋Firestore）
+        for (const mk of monthKeys) {
+            if (typeof restoreFullMonthShiftToCloud === 'function') {
+                await restoreFullMonthShiftToCloud(mk, data.months[mk]);
+            }
+        }
+
+        // 3. マスタをローカル＋Firestoreへ保存して再描画
+        saveData();
+        if (typeof saveMasterToCloud === 'function') {
+            await saveMasterToCloud(false);
+        }
+        if (typeof fetchAdjacentMonthSchedules === 'function') {
+            await fetchAdjacentMonthSchedules();
+        }
+        renderAll();
+
+        showMessageModal(`バックアップからの完全復元が完了しました！\n（マスタ設定 ＋ ${monthKeys.length}ヶ月分のシフトデータを復元・クラウド同期しました）`);
+    } catch (e) {
+        console.error('Full backup restore error:', e);
+        showMessageModal(`バックアップの復元中にエラーが発生しました：${e.message || e}`);
+    } finally {
+        if (event && event.target) event.target.value = '';
+    }
+}
+window.handleFullRouteBackupRestore = handleFullRouteBackupRestore;
+
+// --- 過去データ一括移行（ドライラン → 実行） ---
+let lastRouteMigrationPlan = null;
+
+function openRouteMigrationModal() {
+    lastRouteMigrationPlan = null;
+    const modal = document.getElementById('route-migration-modal');
+    const box = document.getElementById('route-migration-preview-box');
+    const execBtn = document.getElementById('route-migration-exec-btn');
+    if (box) {
+        box.innerHTML = `<p class="font-bold text-slate-500">「② プレビュー確認」を押すと、対象月・変換件数・未紐づけコースの有無が表示されます。</p>`;
+    }
+    if (execBtn) execBtn.disabled = true;
+    modal?.classList.remove('hidden');
+}
+window.openRouteMigrationModal = openRouteMigrationModal;
+
+function closeRouteMigrationModal() {
+    document.getElementById('route-migration-modal')?.classList.add('hidden');
+}
+window.closeRouteMigrationModal = closeRouteMigrationModal;
+
+async function buildRouteMigrationPlan() {
+    const monthsData = typeof fetchAllShiftMonthsData === 'function' ? await fetchAllShiftMonthsData() : {};
+    const monthKeys = Object.keys(monthsData).sort();
+
+    const updatedMonths = {};
+    const unmappedCourseIds = new Set();
+    let totalAssignChecked = 0;
+    let totalAssignToUpdate = 0;
+    let totalMonthsChanged = 0;
+
+    monthKeys.forEach(mk => {
+        const origCa = monthsData[mk]?.courseAssignments || {};
+        const nextCa = JSON.parse(JSON.stringify(origCa));
+        let monthChangedCount = 0;
+
+        Object.keys(nextCa).forEach(key => {
+            const ca = nextCa[key];
+            if (!ca) return;
+            totalAssignChecked++;
+            const dm = key.match(/^(\d{4}-\d{2}-\d{2})_/);
+            const assignDateStr = dm ? dm[1] : `${mk}-01`;
+
+            if (!ca.isSplit) {
+                if (ca.courseId && (!Array.isArray(ca.routeIds) || ca.routeIds.length === 0)) {
+                    const rIds = getCourseRouteIds(ca.courseId, assignDateStr);
+                    if (rIds.length > 0) {
+                        ca.routeIds = [...rIds];
+                        monthChangedCount++;
+                        totalAssignToUpdate++;
+                    } else {
+                        unmappedCourseIds.add(ca.courseId);
+                    }
+                }
+            } else {
+                let slotChanged = false;
+                if (ca.firstHalf && ca.firstHalf.courseId && !ca.firstHalf.routeId) {
+                    const rIds = getCourseRouteIds(ca.firstHalf.courseId, assignDateStr);
+                    if (rIds.length > 0) {
+                        ca.firstHalf.routeId = rIds[0];
+                        slotChanged = true;
+                    } else {
+                        unmappedCourseIds.add(ca.firstHalf.courseId);
+                    }
+                }
+                if (ca.secondHalf && ca.secondHalf.courseId && !ca.secondHalf.routeId) {
+                    const rIds = getCourseRouteIds(ca.secondHalf.courseId, assignDateStr);
+                    if (rIds.length > 0) {
+                        ca.secondHalf.routeId = rIds.length > 1 ? rIds[1] : rIds[0];
+                        slotChanged = true;
+                    } else {
+                        unmappedCourseIds.add(ca.secondHalf.courseId);
+                    }
+                }
+                if (slotChanged) {
+                    monthChangedCount++;
+                    totalAssignToUpdate++;
+                }
+            }
+        });
+
+        if (monthChangedCount > 0) {
+            updatedMonths[mk] = { courseAssignments: nextCa, count: monthChangedCount };
+            totalMonthsChanged++;
+        }
+    });
+
+    // スタッフ NG設定（ngCourses → ngRoutes）の変換計画
+    let ngMembersToUpdate = 0;
+    let ngRoutesAdded = 0;
+    const memberNgPlan = {};
+    (state.members || []).forEach(m => {
+        const currentNgRoutes = new Set(Array.isArray(m.ngRoutes) ? m.ngRoutes : []);
+        const beforeSize = currentNgRoutes.size;
+        (m.ngCourses || []).forEach(cid => {
+            const rIds = getCourseRouteIds(cid);
+            if (rIds.length > 0) {
+                rIds.forEach(rid => currentNgRoutes.add(rid));
+            } else {
+                unmappedCourseIds.add(cid);
+            }
+        });
+        if (currentNgRoutes.size > beforeSize) {
+            ngMembersToUpdate++;
+            ngRoutesAdded += (currentNgRoutes.size - beforeSize);
+            memberNgPlan[m.id] = Array.from(currentNgRoutes);
+        }
+    });
+
+    // courseHistoryBase（records → routeRecords）の変換計画
+    const existingRouteRecords = JSON.parse(JSON.stringify(state.courseHistoryBase?.routeRecords || {}));
+    let historyBaseAdded = 0;
+    const baseRecords = state.courseHistoryBase?.records || {};
+    Object.keys(baseRecords).forEach(mid => {
+        const rec = baseRecords[mid] || {};
+        Object.keys(rec).forEach(cid => {
+            const daysVal = rec[cid];
+            if (daysVal === undefined || daysVal === null || daysVal === '') return;
+            const rIds = getCourseRouteIds(cid);
+            if (rIds.length === 0) {
+                unmappedCourseIds.add(cid);
+                return;
+            }
+            if (!existingRouteRecords[mid]) existingRouteRecords[mid] = {};
+            rIds.forEach(rid => {
+                if (existingRouteRecords[mid][rid] === undefined) {
+                    existingRouteRecords[mid][rid] = Number(daysVal);
+                    historyBaseAdded++;
+                } else if (Number(daysVal) < Number(existingRouteRecords[mid][rid])) {
+                    existingRouteRecords[mid][rid] = Number(daysVal);
+                }
+            });
+        });
+    });
+
+    return {
+        monthKeys,
+        updatedMonths,
+        totalMonthsChanged,
+        totalAssignChecked,
+        totalAssignToUpdate,
+        ngMembersToUpdate,
+        ngRoutesAdded,
+        memberNgPlan,
+        historyBaseAdded,
+        nextRouteRecords: existingRouteRecords,
+        unmappedCourseIds: Array.from(unmappedCourseIds)
+    };
+}
+
+async function runRouteMigrationPreview() {
+    const box = document.getElementById('route-migration-preview-box');
+    const execBtn = document.getElementById('route-migration-exec-btn');
+    if (box) box.innerHTML = `<p class="font-bold text-indigo-600">⏳ 全月のデータを解析しています...</p>`;
+    if (execBtn) execBtn.disabled = true;
+
+    try {
+        const plan = await buildRouteMigrationPlan();
+        lastRouteMigrationPlan = plan;
+
+        const hasChanges = plan.totalAssignToUpdate > 0 || plan.ngRoutesAdded > 0 || plan.historyBaseAdded > 0;
+        const monthDetails = Object.keys(plan.updatedMonths).sort().map(mk =>
+            `<span class="inline-block px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 border border-indigo-200 font-mono text-[11px] font-bold">${mk}: ${plan.updatedMonths[mk].count}件</span>`
+        ).join(' ');
+
+        const unmappedHtml = plan.unmappedCourseIds.length > 0
+            ? `<div class="p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900">
+                   <div class="font-black">⚠️ ルートID未紐づけのコースが見つかりました（${plan.unmappedCourseIds.length}件）</div>
+                   <div class="text-[11px] mt-1">先に「コースから自動生成」またはコース編集で紐づけを行うと、これらも移行対象になります：${plan.unmappedCourseIds.map(cid => {
+                       const c = state.courses.find(x => x.id === cid || x.name === cid);
+                       return c ? c.name : cid;
+                   }).join(', ')}</div>
+               </div>`
+            : `<div class="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 font-bold">✅ すべての使用中コースにルートIDが紐づいています</div>`;
+
+        if (box) {
+            box.innerHTML = `
+                <div class="grid grid-cols-3 gap-2 text-center">
+                    <div class="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div class="text-[10px] font-bold text-slate-500">シフト割当の追記</div>
+                        <div class="text-lg font-black text-indigo-700">${plan.totalAssignToUpdate}件</div>
+                        <div class="text-[10px] text-slate-400">対象 ${plan.totalMonthsChanged}ヶ月 / 全${plan.monthKeys.length}ヶ月</div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div class="text-[10px] font-bold text-slate-500">NG設定の裏ID変換</div>
+                        <div class="text-lg font-black text-teal-700">${plan.ngRoutesAdded}件</div>
+                        <div class="text-[10px] text-slate-400">対象 ${plan.ngMembersToUpdate}名</div>
+                    </div>
+                    <div class="bg-white border border-slate-200 rounded-lg p-2.5">
+                        <div class="text-[10px] font-bold text-slate-500">履歴ベースの変換</div>
+                        <div class="text-lg font-black text-sky-700">${plan.historyBaseAdded}件</div>
+                        <div class="text-[10px] text-slate-400">基準日レコード展開</div>
+                    </div>
+                </div>
+                ${monthDetails ? `<div class="space-y-1"><div class="font-bold text-slate-700">更新対象月：</div><div class="flex flex-wrap gap-1">${monthDetails}</div></div>` : ''}
+                ${unmappedHtml}
+                ${!hasChanges ? `<p class="font-bold text-emerald-700">すでに移行済み、または更新対象のデータはありません。</p>` : ''}
+            `;
+        }
+
+        if (execBtn) execBtn.disabled = !hasChanges;
+    } catch (e) {
+        console.error('Migration preview error:', e);
+        if (box) box.innerHTML = `<p class="font-bold text-rose-600">解析中にエラーが発生しました：${e.message || e}</p>`;
+    }
+}
+window.runRouteMigrationPreview = runRouteMigrationPreview;
+
+async function executeRouteMigration() {
+    if (!lastRouteMigrationPlan) {
+        showMessageModal("先に「② プレビュー確認」を実行してください。");
+        return;
+    }
+    const plan = lastRouteMigrationPlan;
+    const execBtn = document.getElementById('route-migration-exec-btn');
+    if (execBtn) {
+        execBtn.disabled = true;
+        execBtn.innerText = '移行中...';
+    }
+
+    try {
+        // 1. スタッフ ngRoutes を反映
+        Object.keys(plan.memberNgPlan).forEach(mid => {
+            const m = state.members.find(x => x.id === mid);
+            if (m) m.ngRoutes = plan.memberNgPlan[mid];
+        });
+
+        // 2. courseHistoryBase.routeRecords を反映
+        if (!state.courseHistoryBase) {
+            state.courseHistoryBase = { baseDate: '2026-10-15', records: {}, routeRecords: {} };
+        }
+        state.courseHistoryBase.routeRecords = plan.nextRouteRecords;
+
+        // 3. 各月のシフト割当を保存
+        const targetMonths = Object.keys(plan.updatedMonths).sort();
+        for (const mk of targetMonths) {
+            if (typeof saveMigratedMonthAssignments === 'function') {
+                await saveMigratedMonthAssignments(mk, plan.updatedMonths[mk].courseAssignments);
+            }
+        }
+
+        saveData();
+        await saveMasterToCloud(true);
+        renderAll();
+
+        lastRouteMigrationPlan = null;
+        closeRouteMigrationModal();
+        showMessageModal(`過去データの一括移行が完了しました！\n・シフト割当：${plan.totalAssignToUpdate}件（${targetMonths.length}ヶ月）\n・NG設定：${plan.ngRoutesAdded}件（${plan.ngMembersToUpdate}名）\n・履歴ベース：${plan.historyBaseAdded}件`);
+    } catch (e) {
+        console.error('Migration execute error:', e);
+        showMessageModal(`一括移行中にエラーが発生しました：${e.message || e}`);
+    } finally {
+        if (execBtn) {
+            execBtn.innerText = '③ 一括反映を実行';
+        }
+    }
+}
+window.executeRouteMigration = executeRouteMigration;

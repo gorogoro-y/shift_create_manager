@@ -192,15 +192,17 @@ function getCourseBadgeSummary(memberId, dateStr) {
     if (!ca) return '';
 
     const findName = (cid) => {
-        const c = state.courses.find(item => item.id === cid);
+        const c = typeof findCourseForDate === 'function' ? findCourseForDate(cid, dateStr) : state.courses.find(item => item.id === cid);
         return c ? c.name.replace('コース', '') : '';
     };
 
     const recentColor = state.courseHistoryRecentColor || '#f97316';
 
     if (ca.isSplit) {
-        const c1 = findName(ca.firstHalf?.courseId);
-        const c2 = findName(ca.secondHalf?.courseId);
+        const raw1 = typeof getSplitSlotDisplayName === 'function' ? getSplitSlotDisplayName(ca.firstHalf, dateStr) : findName(ca.firstHalf?.courseId);
+        const raw2 = typeof getSplitSlotDisplayName === 'function' ? getSplitSlotDisplayName(ca.secondHalf, dateStr) : findName(ca.secondHalf?.courseId);
+        const c1 = raw1 ? raw1.replace('コース', '') : '';
+        const c2 = raw2 ? raw2.replace('コース', '') : '';
         if (!c1 && !c2) return '';
 
         const r1 = ca.firstHalf?.courseId ? isCourseRecentRun(memberId, ca.firstHalf.courseId, dateStr) : { isRecent: false, days: null };
