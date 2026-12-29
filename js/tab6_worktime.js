@@ -55,6 +55,8 @@ function getCourseAvgSeconds(courseId, dateStr = null) {
     return { workSec, restraintSec };
 }
 
+const SPLIT_RESTRAINT_AUTO_LIMIT_SEC = 16 * 3600 + 30 * 60; // 16:30:00
+
 function getPredictedSecondsForDay(memberId, dateStr, overrideSplitMode = null) {
     const ca = getCourseAssignment(memberId, dateStr);
     if (!ca) return { workSec: null, restraintSec: null, isSplit: false };
@@ -66,28 +68,43 @@ function getPredictedSecondsForDay(memberId, dateStr, overrideSplitMode = null) 
 
     const key = `${memberId}_${dateStr}`;
     const cellEntry = state.actualWorkTimes ? state.actualWorkTimes[key] : null;
-    const splitMode = overrideSplitMode || (cellEntry && cellEntry.splitChoice) || state.workTimeSplitMode || 'sum';
+    const hasManualChoice = !!(cellEntry && cellEntry.splitChoice);
+    const splitMode = overrideSplitMode || (hasManualChoice ? cellEntry.splitChoice : (state.workTimeSplitMode || 'sum'));
 
     const firstId = ca.firstHalf ? ca.firstHalf.courseId : '';
     const secondId = ca.secondHalf ? ca.secondHalf.courseId : '';
     const first = getCourseAvgSeconds(firstId, dateStr);
     const second = getCourseAvgSeconds(secondId, dateStr);
 
-    if (splitMode === 'first') return { ...first, isSplit: true, splitMode, firstId, secondId };
-    if (splitMode === 'second') return { ...second, isSplit: true, splitMode, firstId, secondId };
+    if (splitMode === 'first') return { ...first, isSplit: true, splitMode, firstId, secondId, autoSelected: false };
+    if (splitMode === 'second') return { ...second, isSplit: true, splitMode, firstId, secondId, autoSelected: false };
 
     // sum: 前後半合計（どちらか片方のみ設定されている場合はその値を使用）
     const sumOpt = (a, b) => {
         if (a === null && b === null) return null;
         return (a || 0) + (b || 0);
     };
+    const sumWorkSec = sumOpt(first.workSec, second.workSec);
+    const sumRestraintSec = sumOpt(first.restraintSec, second.restraintSec);
+
+    // 手動指定・明示オーバーライドがない場合、合計予測拘束時間が16:30:00を超えたら前半／後半のうち多い方を自動選択
+    if (!overrideSplitMode && !hasManualChoice && sumRestraintSec !== null && sumRestraintSec > SPLIT_RESTRAINT_AUTO_LIMIT_SEC) {
+        const firstScore = first.restraintSec !== null ? first.restraintSec : (first.workSec !== null ? first.workSec : -1);
+        const secondScore = second.restraintSec !== null ? second.restraintSec : (second.workSec !== null ? second.workSec : -1);
+        if (secondScore > firstScore) {
+            return { ...second, isSplit: true, splitMode: 'second', firstId, secondId, autoSelected: true };
+        }
+        return { ...first, isSplit: true, splitMode: 'first', firstId, secondId, autoSelected: true };
+    }
+
     return {
-        workSec: sumOpt(first.workSec, second.workSec),
-        restraintSec: sumOpt(first.restraintSec, second.restraintSec),
+        workSec: sumWorkSec,
+        restraintSec: sumRestraintSec,
         isSplit: true,
         splitMode: 'sum',
         firstId,
-        secondId
+        secondId,
+        autoSelected: false
     };
 }
 
@@ -406,12 +423,12 @@ function openWorkTimeCellModal(memberId, dateStr) {
             const sumPred = getPredictedSecondsForDay(memberId, dateStr, 'sum');
             const firstPred = getPredictedSecondsForDay(memberId, dateStr, 'first');
             const secondPred = getPredictedSecondsForDay(memberId, dateStr, 'second');
-            const curChoice = actual.splitChoice || state.workTimeSplitMode || 'sum';
+            const curChoice = actual.splitChoice || pred.splitMode || state.workTimeSplitMode || 'sum';
 
             const opts = [
                 { val: 'sum', label: `前後半の合計 (${firstName} + ${secondName})`, p: sumPred },
-                { val: 'first', label: `前半のみ (${firstName})`, p: firstPred },
-                { val: 'second', label: `後半のみ (${secondName})`, p: secondPred }
+                { val: 'first', label: `前半のみ (${firstName})${pred.autoSelected && pred.splitMode === 'first' ? ' 【16:30超・自動選択】' : ''}`, p: firstPred },
+                { val: 'second', label: `後半のみ (${secondName})${pred.autoSelected && pred.splitMode === 'second' ? ' 【16:30超・自動選択】' : ''}`, p: secondPred }
             ];
             splitOptionsEl.innerHTML = opts.map(o => `
                 <label class="flex items-center justify-between gap-2 p-1.5 rounded-lg border cursor-pointer text-xs ${curChoice === o.val ? 'bg-indigo-50 border-indigo-400 text-indigo-900 font-bold' : 'bg-white border-slate-200 text-slate-700 hover:bg-slate-50'}">
@@ -518,7 +535,8 @@ function closeCourseWorkTimeModal() {
 function renderCourseWorkTimeList() {
     const tbody = document.getElementById('course-worktime-table-body');
     if (!tbody) return;
-    tbody.innerHTML = state.courses.map(crs => {
+    const activeCourses = (state.courses || []).filter(c => !c.archived);
+    tbody.innerHTML = activeCourses.map(crs => {
         const { workSec, restraintSec } = getCourseAvgSeconds(crs.id);
         const w = workSec !== null ? formatSecondsToHHMMSS(workSec) : '';
         const r = restraintSec !== null ? formatSecondsToHHMMSS(restraintSec) : '';

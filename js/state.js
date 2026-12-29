@@ -251,6 +251,7 @@ function loadData() {
         initDefaultMembers();
     }
 
+    ensureStaffCodes();
     ensureCourseVersions();
 
     const monthDisplay = document.getElementById('current-month-display');
@@ -1112,15 +1113,16 @@ function getCourseVersionForDate(dateStr = null, skipEnsure = false) {
 }
 window.getCourseVersionForDate = getCourseVersionForDate;
 
-function getCoursesForDate(dateStr = null) {
+function getCoursesForDate(dateStr = null, includeArchived = false) {
     const ver = getCourseVersionForDate(dateStr);
-    return (ver && Array.isArray(ver.courses)) ? ver.courses : (state.courses || []);
+    const list = (ver && Array.isArray(ver.courses)) ? ver.courses : (state.courses || []);
+    return includeArchived ? list : list.filter(c => !c.archived);
 }
 window.getCoursesForDate = getCoursesForDate;
 
 function findCourseForDate(courseIdOrName, dateStr = null) {
     if (!courseIdOrName) return null;
-    const list = getCoursesForDate(dateStr);
+    const list = getCoursesForDate(dateStr, true);
     const hit = list.find(c => c.id === courseIdOrName || c.name === courseIdOrName);
     if (hit) return hit;
 
@@ -1133,6 +1135,34 @@ function findCourseForDate(courseIdOrName, dateStr = null) {
     return (state.courses || []).find(c => c.id === courseIdOrName || c.name === courseIdOrName) || null;
 }
 window.findCourseForDate = findCourseForDate;
+
+// ==========================================
+// スタッフ裏コード（不変の社員コード: st_001〜）
+// ==========================================
+function generateNextStaffCode() {
+    let maxNum = 0;
+    (state.members || []).forEach(m => {
+        const match = String(m.staffCode || '').match(/^st_(\d+)$/);
+        if (match) {
+            const n = parseInt(match[1], 10);
+            if (n > maxNum) maxNum = n;
+        }
+    });
+    return `st_${String(maxNum + 1).padStart(3, '0')}`;
+}
+window.generateNextStaffCode = generateNextStaffCode;
+
+function ensureStaffCodes() {
+    let changed = false;
+    (state.members || []).forEach(m => {
+        if (!m.staffCode) {
+            m.staffCode = generateNextStaffCode();
+            changed = true;
+        }
+    });
+    return changed;
+}
+window.ensureStaffCodes = ensureStaffCodes;
 
 function getCourseVersionPeriodLabel(verOrId) {
     ensureCourseVersions();

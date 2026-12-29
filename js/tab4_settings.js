@@ -18,6 +18,7 @@ function onPrintBranchTitleChange(val) {
 window.onPrintBranchTitleChange = onPrintBranchTitleChange;
 
 function renderMode4() {
+    if (typeof ensureStaffCodes === 'function') ensureStaffCodes();
     const currentMonthKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
     const isRetiredMember = (m) => Boolean(m && m.retireMonth && m.retireMonth < currentMonthKey);
     const retiredCount = state.members.filter(isRetiredMember).length;
@@ -50,7 +51,7 @@ function renderMode4() {
         if (visibleEntries.length === 0) {
             staffTableBody.innerHTML = `
                 <tr>
-                    <td colspan="6" class="p-6 text-center text-slate-400 font-bold bg-slate-50">
+                    <td colspan="7" class="p-6 text-center text-slate-400 font-bold bg-slate-50">
                         登録されているスタッフがいません。「＋ スタッフを追加」または「📋 スプレッドシート取り込み」から追加してください。
                     </td>
                 </tr>
@@ -105,6 +106,7 @@ function renderMode4() {
                                 <span class="font-bold text-slate-600 text-xs w-5 text-right">${dispIdx + 1}</span>
                             </div>
                         </td>
+                        <td class="p-3 font-mono text-xs font-black ${retired ? 'text-slate-400' : 'text-indigo-700'}">${m.staffCode || '-'}</td>
                         <td class="p-3">${roleBadge}</td>
                         <td class="p-3 font-bold ${retired ? 'text-slate-500' : 'text-slate-800'}">
                             <div>${m.name}</div>
@@ -118,9 +120,8 @@ function renderMode4() {
                         <td class="p-3 text-xs font-bold ${ngCount > 0 ? 'text-rose-600' : 'text-slate-400'}">
                             ${ngLabel}
                         </td>
-                        <td class="p-3 text-right space-x-2">
+                        <td class="p-3 text-right">
                             <button onclick="openMemberEditModal('${m.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">編集</button>
-                            <button onclick="deleteStaffDirect('${m.id}')" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-xs font-bold">削除</button>
                         </td>
                     </tr>
                 `;
@@ -134,13 +135,26 @@ function renderMode4() {
 
     renderCourseVersionBar();
 
+    const archivedCourseCount = editingCourses.filter(c => !!c.archived).length;
+    const activeCourseCount = editingCourses.length - archivedCourseCount;
     const courseCountBadge = document.getElementById('course-count-badge');
-    if (courseCountBadge) courseCountBadge.innerText = editingCourses.length;
+    if (courseCountBadge) courseCountBadge.innerText = activeCourseCount;
+
+    const archivedCourseBadge = document.getElementById('settings-archived-course-count-badge');
+    if (archivedCourseBadge) {
+        archivedCourseBadge.innerText = archivedCourseCount;
+        archivedCourseBadge.classList.toggle('hidden', archivedCourseCount === 0);
+    }
+    const showArchivedCourses = document.getElementById('settings-show-archived-courses-cb')?.checked || false;
 
     const courseTableBody = document.getElementById('course-master-table-body');
     if (courseTableBody) {
         editingCourses.sort((a, b) => (a.order || 0) - (b.order || 0));
-        courseTableBody.innerHTML = editingCourses.map((crs, idx) => {
+        const visibleCourseEntries = editingCourses
+            .map((crs, realIdx) => ({ crs, realIdx, isArchived: !!crs.archived }))
+            .filter(e => showArchivedCourses || !e.isArchived);
+
+        courseTableBody.innerHTML = visibleCourseEntries.map(({ crs, realIdx: idx, isArchived }) => {
             const ngStaffCount = state.members.filter(m => getMemberCourseNGStatus(m, crs).isNG).length;
             const isReq = crs.isRequired !== false;
             const isFirst = idx === 0;
@@ -154,7 +168,7 @@ function renderMode4() {
                 }).join(' ')
                 : '<span class="text-[11px] text-slate-400">未設定</span>';
             return `
-                <tr class="border-b border-slate-200 hover:bg-slate-50">
+                <tr class="border-b border-slate-200 ${isArchived ? 'bg-slate-100/80 text-slate-400' : 'hover:bg-slate-50'}">
                     <td class="p-3 text-center">
                         <div class="flex items-center justify-center gap-1">
                             <div class="flex flex-col gap-0.5">
@@ -165,20 +179,22 @@ function renderMode4() {
                         </div>
                     </td>
                     <td class="p-3 text-center">
-                        <span class="px-2 py-0.5 rounded text-[11px] font-black ${isReq ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-amber-50 text-amber-700 border border-amber-200'}">
-                            ${isReq ? '必須' : '任意'}
+                        <span class="px-2 py-0.5 rounded text-[11px] font-black ${isArchived ? 'bg-slate-200 text-slate-600 border border-slate-300' : (isReq ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : 'bg-amber-50 text-amber-700 border border-amber-200')}">
+                            ${isArchived ? 'アーカイブ' : (isReq ? '必須' : '任意')}
                         </span>
                     </td>
-                    <td class="p-3 font-bold text-slate-800">${crs.name}</td>
+                    <td class="p-3 font-bold ${isArchived ? 'text-slate-500 line-through' : 'text-slate-800'}">${crs.name}</td>
                     <td class="p-3">
                         <div class="flex items-center gap-1 flex-wrap">${routeBadgesHtml}</div>
                     </td>
                     <td class="p-3 text-xs font-bold ${ngStaffCount > 0 ? 'text-rose-600' : 'text-slate-400'}">
                         ${ngStaffCount > 0 ? `⚠️ ${ngStaffCount}名が担当不可` : '担当不可なし'}
                     </td>
-                    <td class="p-3 text-right space-x-2">
-                        <button onclick="openCourseModal('${crs.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">編集</button>
-                        <button onclick="deleteCourse('${crs.id}')" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-xs font-bold">削除</button>
+                    <td class="p-3 text-right space-x-1.5">
+                        <button onclick="openCourseModal('${crs.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 text-slate-700 rounded text-xs font-bold">編集</button>
+                        <button onclick="toggleCourseArchive('${crs.id}')" class="px-2 py-1 ${isArchived ? 'bg-emerald-100 hover:bg-emerald-200 text-emerald-800' : 'bg-amber-100 hover:bg-amber-200 text-amber-800'} rounded text-xs font-bold">
+                            ${isArchived ? '復元' : 'アーカイブ'}
+                        </button>
                     </td>
                 </tr>
             `;
@@ -415,13 +431,20 @@ function saveCourse() {
     saveMasterToCloud(true);
 }
 
-function deleteCourse(id) {
+function toggleCourseArchive(id) {
     const editingVer = getEditingCourseVersion();
-    editingVer.courses = (editingVer.courses || []).filter(c => c.id !== id);
+    const crs = (editingVer.courses || []).find(c => c.id === id);
+    if (!crs) return;
+    crs.archived = !crs.archived;
     ensureCourseVersions();
+    saveData();
     renderAll();
     saveMasterToCloud(true);
+    if (typeof showToast === 'function') {
+        showToast(crs.archived ? `「${crs.name}」をアーカイブ（非表示）にしました` : `「${crs.name}」をアーカイブから復元しました`);
+    }
 }
+window.toggleCourseArchive = toggleCourseArchive;
 
 function openCourseGroupModal(id = null) {
     const modal = document.getElementById('course-group-modal');
@@ -613,8 +636,9 @@ function readMemberMonthSelect(prefix) {
 }
 
 function openMemberEditModal(memberId = null) {
+    if (typeof ensureStaffCodes === 'function') ensureStaffCodes();
     const titleEl = document.getElementById('member-edit-modal-title');
-    const deleteContainer = document.getElementById('member-edit-delete-container');
+    const codeDisplayEl = document.getElementById('member-edit-staff-code-display');
     const member = memberId ? state.members.find(m => m.id === memberId) : null;
 
     document.getElementById('member-edit-id').value = memberId || '';
@@ -623,18 +647,18 @@ function openMemberEditModal(memberId = null) {
 
     if (member) {
         titleEl.innerText = '👤 スタッフ情報の編集';
+        if (codeDisplayEl) codeDisplayEl.innerText = member.staffCode || generateNextStaffCode();
         document.getElementById('member-edit-name').value = member.name;
         if (roleSelect) roleSelect.value = getMemberRole(member);
         populateMemberMonthSelects('join', member.joinMonth || '');
         populateMemberMonthSelects('retire', member.retireMonth || '');
-        deleteContainer.classList.remove('hidden');
     } else {
         titleEl.innerText = '👤 スタッフの新規追加';
+        if (codeDisplayEl) codeDisplayEl.innerText = generateNextStaffCode();
         document.getElementById('member-edit-name').value = '';
         if (roleSelect) roleSelect.value = 'normal';
         populateMemberMonthSelects('join', '');
         populateMemberMonthSelects('retire', '');
-        deleteContainer.classList.add('hidden');
     }
 
     const attrContainer = document.getElementById('member-edit-attributes-container');
@@ -791,6 +815,7 @@ function saveMemberEdit() {
     } else {
         const newMember = {
             id: 'm_' + Date.now(),
+            staffCode: typeof generateNextStaffCode === 'function' ? generateNextStaffCode() : '',
             name: newName,
             role: selectedRole,
             joinMonth: joinMonth,
@@ -808,23 +833,57 @@ function saveMemberEdit() {
     saveMasterToCloud(true);
 }
 
-function deleteCurrentMember() {
-    const memberId = document.getElementById('member-edit-id').value;
-    if (!memberId) return;
+// スタッフ一覧をスプレッドシート形式（TSV）でクリップボードへ書き出し
+async function copyStaffForExternalProject() {
+    if (typeof ensureStaffCodes === 'function') ensureStaffCodes();
+    const members = state.members || [];
+    if (members.length === 0) {
+        showMessageModal("書き出すスタッフデータがありません。");
+        return;
+    }
 
-    deleteStaffDirect(memberId);
-    closeMemberEditModal();
+    const currentMonthKey = typeof getCurrentMonthKey === 'function' ? getCurrentMonthKey() : `${state.currentYear}-${String(state.currentMonth).padStart(2, '0')}`;
+    const roleLabelMap = {
+        leader: 'リーダー',
+        training_only: '同乗専門',
+        standby: '待機',
+        normal: '一般'
+    };
+
+    const header = ['社員コード', 'スタッフ名', '区分', '入社月', '退職月', '状態', '保有属性'].join('\t');
+    const rows = members.map(m => {
+        const role = getMemberRole(m);
+        const retired = Boolean(m.retireMonth && m.retireMonth < currentMonthKey);
+        const attrs = (m.attributes || [])
+            .map(aid => (state.staffAttributes || []).find(a => a.id === aid)?.name || '')
+            .filter(Boolean)
+            .join(', ');
+        return [
+            m.staffCode || '',
+            m.name || '',
+            roleLabelMap[role] || '一般',
+            m.joinMonth || '',
+            m.retireMonth || '',
+            retired ? '退職済' : '在籍',
+            attrs
+        ].join('\t');
+    });
+    const text = [header, ...rows].join('\n');
+
+    try {
+        await navigator.clipboard.writeText(text);
+        showMessageModal(`スタッフ一覧（${members.length}名・スプレッドシート形式）をコピーしました！\nスプレッドシートや別プロジェクトへそのまま貼り付けできます。`);
+    } catch (e) {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showMessageModal(`スタッフ一覧（${members.length}名・スプレッドシート形式）をコピーしました！`);
+    }
 }
-
-function deleteStaffDirect(memberId) {
-    const target = state.members.find(m => m.id === memberId);
-    if (!target) return;
-
-    state.members = state.members.filter(m => m.id !== memberId);
-    renderAll();
-    saveMasterToCloud(true);
-    showMessageModal(`スタッフ「${target.name}」を削除しました。`);
-}
+window.copyStaffForExternalProject = copyStaffForExternalProject;
 
 function moveMember(index, direction) {
     const newIndex = index + direction;
@@ -1047,6 +1106,7 @@ function executeStaffImport() {
 
         state.members.push({
             id: 'm_' + Date.now() + '_' + i,
+            staffCode: typeof generateNextStaffCode === 'function' ? generateNextStaffCode() : '',
             name: name,
             attributes: assignedAttrs,
             ngCourses: []

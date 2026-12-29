@@ -203,6 +203,7 @@ function listenToMasterConfig() {
             const data = docSnap.data();
             isSyncingFromCloud = true;
             if (data.members && Array.isArray(data.members)) state.members = data.members;
+            if (typeof ensureStaffCodes === 'function') ensureStaffCodes();
             if (data.shiftTypes && Array.isArray(data.shiftTypes)) state.shiftTypes = data.shiftTypes;
             if (data.colorTypes && Array.isArray(data.colorTypes)) state.colorTypes = data.colorTypes;
             if (data.staffAttributes && Array.isArray(data.staffAttributes)) state.staffAttributes = data.staffAttributes;
