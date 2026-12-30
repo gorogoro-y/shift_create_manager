@@ -20,6 +20,29 @@ function updateCourseFilterButtons() {
 function setCourseFilterMode(mode) {
     courseFilterMode = mode;
     updateCourseFilterButtons();
+
+    // 予定バッジパレット描画（D&DでON/OFF）
+    const badgePaletteEl = document.getElementById('tab3-badge-palette');
+    if (badgePaletteEl) {
+        const badges = state.badgeTypes || [];
+        if (badges.length === 0) {
+            badgePaletteEl.innerHTML = '';
+        } else {
+            badgePaletteEl.innerHTML = badges.map(bt => {
+                const txtColor = typeof getContrastTextColor === 'function' ? getContrastTextColor(bt.color) : '#ffffff';
+                return `
+                    <div draggable="true"
+                         ondragstart="handleBadgeDragStart(event, '${bt.id}')"
+                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black cursor-grab active:cursor-grabbing select-none shadow-2xs hover:opacity-90 transition border border-black/10"
+                         style="background-color:${bt.color}; color:${txtColor};"
+                         title="「${bt.name}」をマスへドラッグ＆ドロップでON/OFF（ロック中は変更不可）">
+                        <span>🏷️</span>
+                        <span>${bt.shortName || bt.name}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
     if (typeof renderCoursePalette === 'function') {
         renderCoursePalette();
     }
@@ -327,6 +350,32 @@ function handleLockDragStart(event) {
     event.dataTransfer.effectAllowed = 'copyMove';
 }
 
+function handleBadgeDragStart(event, badgeId) {
+    event.dataTransfer.setData('text/plain', JSON.stringify({ type: 'badge_toggle', badgeId: badgeId }));
+    event.dataTransfer.effectAllowed = 'copyMove';
+}
+window.handleBadgeDragStart = handleBadgeDragStart;
+
+function clearCourseBadge(memberId) {
+    const key = `${state.selectedAssignmentDate}_${memberId}`;
+    const ca = getCourseAssignment(memberId, state.selectedAssignmentDate);
+    if (!ca) return;
+    if (isAnyCourseLocked(ca)) {
+        if (typeof showMessageModal === 'function') {
+            showMessageModal("🔒 ロック中のため予定バッジを解除できません。先にロックを解除してください。");
+        }
+        return;
+    }
+    ca.badgeId = '';
+    state.courseAssignments[key] = ca;
+    saveData();
+    renderAll();
+    if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+        syncSingleCourseAssignmentToCloud(key, ca);
+    }
+}
+window.clearCourseBadge = clearCourseBadge;
+
 function isCourseSlotLocked(ca, slot) {
     if (!ca) return false;
     if (slot === 'full') return !!ca.isLocked;
@@ -369,6 +418,24 @@ function handleCourseDrop(event, targetMemberId, targetSlot) {
             if (!targetCa.secondHalf) targetCa.secondHalf = { courseId: '', isTrainee: false, isLocked: false };
             targetCa.secondHalf.isLocked = !targetCa.secondHalf.isLocked;
         }
+        state.courseAssignments[targetKey] = targetCa;
+        saveData();
+        renderAll();
+        if (typeof syncSingleCourseAssignmentToCloud === 'function') {
+            syncSingleCourseAssignmentToCloud(targetKey, targetCa);
+        }
+        return;
+    }
+
+    // 予定バッジのドロップ: ロック中は変更不可、未ロック時はトグル／差し替え
+    if (payload && payload.type === 'badge_toggle' && payload.badgeId) {
+        if (isAnyCourseLocked(targetCa)) {
+            if (typeof showMessageModal === 'function') {
+                showMessageModal("🔒 ロック中のため予定バッジを変更できません。右側の「🔒 ロック / 解錠」をドロップして解除してください。");
+            }
+            return;
+        }
+        targetCa.badgeId = (targetCa.badgeId === payload.badgeId) ? '' : payload.badgeId;
         state.courseAssignments[targetKey] = targetCa;
         saveData();
         renderAll();
@@ -902,12 +969,19 @@ function renderCollapsedCell(memberId, dayInfo) {
     const badgeTitle = `${shift ? shift.name : (cell.shiftId || '')}${shift && color ? ' [' + color.name + ']' : (!shift && color ? color.name : '')}`;
     const isCellLocked = isAnyCourseLocked(ca);
     const lockedBgCls = isCellLocked ? 'bg-orange-100/90 hover:bg-orange-200/70' : 'hover:bg-indigo-50/70';
+    const badgeObj = ca && ca.badgeId && typeof getBadgeTypeById === 'function' ? getBadgeTypeById(ca.badgeId) : null;
+    const badgeTxtColor = badgeObj && typeof getContrastTextColor === 'function' ? getContrastTextColor(badgeObj.color) : '#ffffff';
 
     return `
         <div class="w-full flex flex-col items-center justify-center gap-0.5 p-1 cursor-pointer ${lockedBgCls} transition rounded select-none min-h-[46px]"
              onclick="onAssignmentDateChange('${dayInfo.dateStr}')"
-             title="${dayInfo.dateStr} (${dayInfo.dayOfWeek}) - ${badgeTitle}${courseText ? ' [コース: ' + courseText + ']' : ''}${isCellLocked ? ' [🔒ロック中]' : ''} [クリックしてこの日を開く]">
-            ${isCellLocked ? '<span class="text-[8px] font-black text-orange-800 leading-none">🔒</span>' : ''}
+             title="${dayInfo.dateStr} (${dayInfo.dayOfWeek}) - ${badgeTitle}${courseText ? ' [コース: ' + courseText + ']' : ''}${badgeObj ? ' [バッジ: ' + badgeObj.name + ']' : ''}${isCellLocked ? ' [🔒ロック中]' : ''} [クリックしてこの日を開く]">
+            ${(isCellLocked || badgeObj) ? `
+                <div class="w-full flex items-center justify-center gap-0.5 leading-none">
+                    ${isCellLocked ? '<span class="text-[8px] font-black text-orange-800 leading-none">🔒</span>' : ''}
+                    ${badgeObj ? `<span class="px-1 py-0.2 rounded text-[8px] font-black leading-none truncate" style="background-color:${badgeObj.color}; color:${badgeTxtColor};">${badgeObj.shortName || badgeObj.name}</span>` : ''}
+                </div>
+            ` : ''}
             ${label ? `
                 <span class="w-full text-center py-0.5 rounded text-[11px] font-black text-white shadow-2xs leading-tight truncate" style="${bgStyle}">
                     ${label}
@@ -973,6 +1047,17 @@ function renderExpandedCell(member, dayInfo) {
     }
 
     const ngCourses = member.ngCourses || [];
+    const assignedBadge = ca && ca.badgeId && typeof getBadgeTypeById === 'function' ? getBadgeTypeById(ca.badgeId) : null;
+    const assignedBadgeTxtColor = assignedBadge && typeof getContrastTextColor === 'function' ? getContrastTextColor(assignedBadge.color) : '#ffffff';
+    const isRowLockedAny = isAnyCourseLocked(ca);
+    const assignedBadgePillHtml = assignedBadge ? `
+        <span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] font-black leading-none shrink-0 shadow-2xs"
+              style="background-color:${assignedBadge.color}; color:${assignedBadgeTxtColor};"
+              title="予定バッジ: ${assignedBadge.name}">
+            <span>${assignedBadge.shortName || assignedBadge.name}</span>
+            ${isRowLockedAny ? '' : `<button type="button" onclick="event.stopPropagation(); clearCourseBadge('${member.id}');" class="ml-0.5 opacity-75 hover:opacity-100 text-[9px] font-black leading-none" title="バッジを解除">✕</button>`}
+        </span>
+    ` : '';
 
     let slotHtml = '';
     if (!ca.isSplit) {
@@ -993,6 +1078,7 @@ function renderExpandedCell(member, dayInfo) {
                 <span class="px-2 py-1 rounded text-xs font-black text-white shadow-2xs leading-none shrink-0" style="background-color: ${shiftBadgeBg}" title="${shiftBadgeTitle}">
                     ${shiftLabel}
                 </span>
+                ${assignedBadgePillHtml}
 
                 <!-- 終日/分割 トグル -->
                 <div class="inline-flex rounded border border-slate-300 p-0.5 bg-white text-[10px] font-bold shadow-2xs shrink-0 ${isFullLocked ? 'opacity-50' : ''}">
@@ -1093,6 +1179,7 @@ function renderExpandedCell(member, dayInfo) {
                         <span class="px-1.5 py-0.5 rounded text-[11px] font-black text-white shadow-2xs leading-none shrink-0" style="background-color: ${shiftBadgeBg}" title="${shiftBadgeTitle}">
                             ${shiftLabel}
                         </span>
+                        ${assignedBadgePillHtml}
                         <div class="inline-flex rounded border border-slate-300 p-0.2 bg-white text-[9px] font-bold shadow-2xs shrink-0 ${isAnySplitLocked ? 'opacity-50' : ''}">
                             <button type="button" ${isAnySplitLocked ? 'disabled' : ''} onclick="updateCourseAssignment('${member.id}', 'isSplit', false)" class="px-1 py-0.2 rounded text-slate-500 hover:text-slate-800 transition leading-tight ${isAnySplitLocked ? 'cursor-not-allowed' : ''}">終日</button>
                             <button type="button" class="px-1 py-0.2 rounded bg-indigo-600 text-white font-black shadow-2xs leading-tight">分割</button>
@@ -1192,6 +1279,29 @@ function renderCoursePalette() {
     if (!unassignedContainer) return;
 
     updateCourseFilterButtons();
+
+    // 予定バッジパレット描画（D&DでON/OFF）
+    const badgePaletteEl = document.getElementById('tab3-badge-palette');
+    if (badgePaletteEl) {
+        const badges = state.badgeTypes || [];
+        if (badges.length === 0) {
+            badgePaletteEl.innerHTML = '';
+        } else {
+            badgePaletteEl.innerHTML = badges.map(bt => {
+                const txtColor = typeof getContrastTextColor === 'function' ? getContrastTextColor(bt.color) : '#ffffff';
+                return `
+                    <div draggable="true"
+                         ondragstart="handleBadgeDragStart(event, '${bt.id}')"
+                         class="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-black cursor-grab active:cursor-grabbing select-none shadow-2xs hover:opacity-90 transition border border-black/10"
+                         style="background-color:${bt.color}; color:${txtColor};"
+                         title="「${bt.name}」をマスへドラッグ＆ドロップでON/OFF（ロック中は変更不可）">
+                        <span>🏷️</span>
+                        <span>${bt.shortName || bt.name}</span>
+                    </div>
+                `;
+            }).join('');
+        }
+    }
 
     const assignedMap = getAssignedCoursesMapForDate(state.selectedAssignmentDate);
     const isCourseAssigned = (cid) => {

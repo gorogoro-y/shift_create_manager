@@ -222,6 +222,38 @@ table:not(.print-roster-table) thead th {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
+    .print-cell-has-badge {
+        position: relative !important;
+        padding-left: 26% !important;
+    }
+    .print-left-badge-strip {
+        position: absolute !important;
+        left: 0 !important;
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 25% !important;
+        min-width: 8px !important;
+        display: flex !important;
+        align-items: center !important;
+        justify-content: center !important;
+        writing-mode: vertical-rl !important;
+        text-orientation: upright !important;
+        font-size: 6px !important;
+        font-weight: 900 !important;
+        line-height: 1 !important;
+        letter-spacing: -0.05em !important;
+        overflow: hidden !important;
+        -webkit-print-color-adjust: exact !important;
+        print-color-adjust: exact !important;
+    }
+    .print-left-badge-strip.print-left-badge-compact {
+        font-size: 5px !important;
+    }
+    .print-cell-main-with-badge {
+        display: inline-block !important;
+        width: 100% !important;
+        text-align: center !important;
+    }
 
     /* タブ5印刷時の切り替え */
     body.printing-mode-5 #view-mode-4 {
@@ -456,5 +488,39 @@ table:not(.print-roster-table) thead th {
         width: 9% !important;
     }
 }
+
+/* タブ4 画面表示用：左1/4縦書き予定バッジ（MT等） */
+.print-cell-has-badge {
+    position: relative;
+    padding-left: 26% !important;
+}
+.print-left-badge-strip {
+    position: absolute;
+    left: 0;
+    top: 0;
+    bottom: 0;
+    width: 25%;
+    min-width: 9px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    writing-mode: vertical-rl;
+    text-orientation: upright;
+    font-size: 7px;
+    font-weight: 900;
+    line-height: 1;
+    letter-spacing: -0.05em;
+    overflow: hidden;
+    user-select: none;
+}
+.print-left-badge-strip.print-left-badge-compact {
+    font-size: 5.5px;
+}
+.print-cell-main-with-badge {
+    display: inline-block;
+    width: 100%;
+    text-align: center;
+}
+
 
 

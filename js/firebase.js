@@ -206,6 +206,7 @@ function listenToMasterConfig() {
             if (typeof ensureStaffCodes === 'function') ensureStaffCodes();
             if (data.shiftTypes && Array.isArray(data.shiftTypes)) state.shiftTypes = data.shiftTypes;
             if (data.colorTypes && Array.isArray(data.colorTypes)) state.colorTypes = data.colorTypes;
+            if (data.badgeTypes && Array.isArray(data.badgeTypes)) state.badgeTypes = data.badgeTypes;
             if (data.staffAttributes && Array.isArray(data.staffAttributes)) state.staffAttributes = data.staffAttributes;
             if (data.courses && Array.isArray(data.courses)) state.courses = data.courses;
             if (data.routes && Array.isArray(data.routes)) state.routes = data.routes;
@@ -297,6 +298,7 @@ async function saveMasterToCloud(isSilent = false) {
             members: state.members,
             shiftTypes: state.shiftTypes,
             colorTypes: state.colorTypes,
+            badgeTypes: state.badgeTypes || [],
             staffAttributes: state.staffAttributes,
             courses: state.courses,
             routes: state.routes || [],

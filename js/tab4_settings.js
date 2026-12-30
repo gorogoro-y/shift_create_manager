@@ -338,7 +338,110 @@ function renderMode4() {
             `;
         }).join('');
     }
+
+    const badgeTableBody = document.getElementById('badge-types-table-body');
+    if (badgeTableBody) {
+        const list = state.badgeTypes || [];
+        if (list.length === 0) {
+            badgeTableBody.innerHTML = `
+                <tr>
+                    <td colspan="4" class="p-4 text-center text-slate-400 font-bold bg-slate-50 text-xs">
+                        登録されている予定バッジはありません。「＋ バッジを追加」から登録できます。
+                    </td>
+                </tr>
+            `;
+        } else {
+            badgeTableBody.innerHTML = list.map(bt => {
+                const txtColor = typeof getContrastTextColor === 'function' ? getContrastTextColor(bt.color) : '#ffffff';
+                return `
+                    <tr class="border-b border-slate-200 hover:bg-slate-50">
+                        <td class="p-3">
+                            <span class="inline-flex items-center justify-center w-6 h-8 rounded font-black text-[9px] leading-none shadow-2xs" style="background-color:${bt.color}; color:${txtColor}; writing-mode:vertical-rl; text-orientation:upright;">
+                                ${bt.shortName || bt.name}
+                            </span>
+                        </td>
+                        <td class="p-3 font-bold text-slate-800">${bt.name}</td>
+                        <td class="p-3 font-black text-slate-700">${bt.shortName || ''}</td>
+                        <td class="p-3 text-right space-x-2">
+                            <button onclick="openBadgeModal('${bt.id}')" class="px-2.5 py-1 bg-slate-200 hover:bg-slate-300 rounded text-xs font-bold">編集</button>
+                            <button onclick="deleteBadgeType('${bt.id}')" class="px-2.5 py-1 bg-rose-100 hover:bg-rose-200 text-rose-700 rounded text-xs font-bold">削除</button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+    }
 }
+
+function openBadgeModal(id = null) {
+    const modal = document.getElementById('badge-modal');
+    if (!modal) return;
+    document.getElementById('badge-modal-id').value = id || '';
+    document.getElementById('badge-modal-title').innerText = id ? '🏷️ 予定バッジの編集' : '🏷️ 予定バッジの追加';
+
+    if (id) {
+        const bt = (state.badgeTypes || []).find(b => b.id === id);
+        if (bt) {
+            document.getElementById('badge-modal-name').value = bt.name || '';
+            document.getElementById('badge-modal-short').value = bt.shortName || '';
+            document.getElementById('badge-modal-color').value = bt.color || '#7c3aed';
+        }
+    } else {
+        document.getElementById('badge-modal-name').value = '';
+        document.getElementById('badge-modal-short').value = '';
+        document.getElementById('badge-modal-color').value = '#7c3aed';
+    }
+    modal.classList.remove('hidden');
+}
+window.openBadgeModal = openBadgeModal;
+
+function closeBadgeModal() {
+    document.getElementById('badge-modal')?.classList.add('hidden');
+}
+window.closeBadgeModal = closeBadgeModal;
+
+function saveBadgeType() {
+    const id = document.getElementById('badge-modal-id').value;
+    const name = document.getElementById('badge-modal-name').value.trim();
+    const shortName = document.getElementById('badge-modal-short').value.trim() || name.substring(0, 2);
+    const color = document.getElementById('badge-modal-color').value || '#7c3aed';
+
+    if (!name) {
+        showMessageModal("バッジ名を入力してください。");
+        return;
+    }
+    if (!Array.isArray(state.badgeTypes)) state.badgeTypes = [];
+
+    if (id) {
+        const bt = state.badgeTypes.find(b => b.id === id);
+        if (bt) {
+            bt.name = name;
+            bt.shortName = shortName;
+            bt.color = color;
+        }
+    } else {
+        state.badgeTypes.push({
+            id: 'b_' + Date.now(),
+            name: name,
+            shortName: shortName,
+            color: color
+        });
+    }
+
+    closeBadgeModal();
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.saveBadgeType = saveBadgeType;
+
+function deleteBadgeType(id) {
+    state.badgeTypes = (state.badgeTypes || []).filter(b => b.id !== id);
+    saveData();
+    renderAll();
+    saveMasterToCloud(true);
+}
+window.deleteBadgeType = deleteBadgeType;
 
 function populateCourseRouteSelects(selectedRouteIds = []) {
     const sel1 = document.getElementById('course-modal-route-1');
@@ -1854,6 +1957,7 @@ async function downloadFullRouteBackup() {
                 courseGroups: state.courseGroups || [],
                 shiftTypes: state.shiftTypes,
                 colorTypes: state.colorTypes,
+                badgeTypes: state.badgeTypes || [],
                 staffAttributes: state.staffAttributes,
                 holidayTypes: state.holidayTypes,
                 generatorRules: state.generatorRules,
@@ -1934,6 +2038,7 @@ async function handleFullRouteBackupRestore(event) {
         if (Array.isArray(m.courseGroups)) state.courseGroups = m.courseGroups;
         if (Array.isArray(m.shiftTypes)) state.shiftTypes = m.shiftTypes;
         if (Array.isArray(m.colorTypes)) state.colorTypes = m.colorTypes;
+        if (Array.isArray(m.badgeTypes)) state.badgeTypes = m.badgeTypes;
         if (Array.isArray(m.staffAttributes)) state.staffAttributes = m.staffAttributes;
         if (Array.isArray(m.holidayTypes)) state.holidayTypes = m.holidayTypes;
         if (m.generatorRules) state.generatorRules = m.generatorRules;

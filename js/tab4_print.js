@@ -453,11 +453,26 @@ function renderPrintTab() {
                 }
             }
 
-            rowHtml += `
-                <td class="p-0.5 border border-slate-700 text-center align-middle overflow-hidden print-cell ${lastClass}" style="${cellStyle} ${rightBorderCss}">
-                    ${cellContent}
-                </td>
-            `;
+            const badgeObj = (!isHoliday && ca && ca.badgeId && typeof getBadgeTypeById === 'function')
+                ? getBadgeTypeById(ca.badgeId)
+                : null;
+            if (badgeObj) {
+                const bTxtColor = getContrastTextColor(badgeObj.color);
+                const bLabel = badgeObj.shortName || badgeObj.name || '';
+                const bLenCls = bLabel.length >= 3 ? 'print-left-badge-compact' : '';
+                rowHtml += `
+                    <td class="p-0.5 border border-slate-700 text-center align-middle overflow-hidden print-cell print-cell-has-badge ${lastClass}" style="${cellStyle} ${rightBorderCss}">
+                        <span class="print-left-badge-strip ${bLenCls}" style="background-color: ${badgeObj.color} !important; color: ${bTxtColor} !important;" title="${badgeObj.name}">${bLabel}</span>
+                        <span class="print-cell-main-with-badge">${cellContent}</span>
+                    </td>
+                `;
+            } else {
+                rowHtml += `
+                    <td class="p-0.5 border border-slate-700 text-center align-middle overflow-hidden print-cell ${lastClass}" style="${cellStyle} ${rightBorderCss}">
+                        ${cellContent}
+                    </td>
+                `;
+            }
         });
 
         rowHtml += `</tr>`;

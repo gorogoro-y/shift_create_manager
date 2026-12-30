@@ -61,6 +61,9 @@ let state = {
         { id: 'c4', name: '教育', shortName: '教', color: '#10b981', printFill: false },
         { id: 'c5', name: '臨時', shortName: '臨', color: '#f59e0b', printFill: false }
     ],
+    badgeTypes: [
+        { id: 'b_mt', name: 'ミーティング', shortName: 'MT', color: '#7c3aed' }
+    ],
     staffAttributes: [
         { id: 'attr_1t', name: '1t', shortName: '1t', color: '#0284c7' },
         { id: 'attr_tenko', name: '点呼', shortName: '点', color: '#dc2626' },
@@ -194,6 +197,11 @@ function loadData() {
             }
             if (!Array.isArray(state.courseVersions)) {
                 state.courseVersions = [];
+            }
+            if (!Array.isArray(state.badgeTypes)) {
+                state.badgeTypes = [
+                    { id: 'b_mt', name: 'ミーティング', shortName: 'MT', color: '#7c3aed' }
+                ];
             }
             if (!state.courseGroups) {
                 state.courseGroups = [];
@@ -484,24 +492,30 @@ function getCourseAssignment(memberId, dateStr) {
         return {
             isSplit: false,
             courseId: '',
+            routeIds: [],
+            badgeId: '',
             isTrainee: false,
             isLocked: false,
-            firstHalf: { courseId: '', isTrainee: false, isLocked: false },
-            secondHalf: { courseId: '', isTrainee: false, isLocked: false }
+            firstHalf: { courseId: '', routeId: '', isTrainee: false, isLocked: false },
+            secondHalf: { courseId: '', routeId: '', isTrainee: false, isLocked: false }
         };
     }
     return {
         isSplit: !!raw.isSplit,
         courseId: raw.courseId || '',
+        routeIds: Array.isArray(raw.routeIds) ? [...raw.routeIds] : [],
+        badgeId: raw.badgeId || '',
         isTrainee: !!raw.isTrainee,
         isLocked: !!raw.isLocked,
         firstHalf: {
             courseId: raw.firstHalf?.courseId || '',
+            routeId: raw.firstHalf?.routeId || '',
             isTrainee: !!raw.firstHalf?.isTrainee,
             isLocked: !!raw.firstHalf?.isLocked
         },
         secondHalf: {
             courseId: raw.secondHalf?.courseId || '',
+            routeId: raw.secondHalf?.routeId || '',
             isTrainee: !!raw.secondHalf?.isTrainee,
             isLocked: !!raw.secondHalf?.isLocked
         }
@@ -1024,6 +1038,12 @@ function getRouteById(routeId) {
     return (state.routes || []).find(r => r.id === routeId) || null;
 }
 window.getRouteById = getRouteById;
+
+function getBadgeTypeById(badgeId) {
+    if (!badgeId) return null;
+    return (state.badgeTypes || []).find(b => b.id === badgeId) || null;
+}
+window.getBadgeTypeById = getBadgeTypeById;
 
 function getCourseRouteIds(courseOrId, dateStr = null) {
     if (!courseOrId) return [];

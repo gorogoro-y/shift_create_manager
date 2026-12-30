@@ -7,7 +7,7 @@
     <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="css/styles.css?v=20261211">
+    <link rel="stylesheet" href="css/styles.css?v=20261231">
 </head>
 <body class="bg-slate-100 min-h-screen text-slate-800 flex flex-col font-sans antialiased app-viewport-locked">
 
@@ -312,6 +312,9 @@
                             <span>🔒</span>
                             <span>ロック / 解錠（D&D）</span>
                         </div>
+
+                        <!-- 予定バッジ（D&DでON/OFF） -->
+                        <div id="tab3-badge-palette" class="flex flex-wrap gap-1"></div>
 
                         <!-- フィルタ切り替えタブ -->
                         <div class="flex bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-bold">
@@ -948,6 +951,35 @@
                     </table>
                 </div>
             </div>
+
+            <!-- 予定バッジ設定（MTなど：印刷時にセル左1/4へ縦書き表示） -->
+            <div class="bg-white rounded-xl p-5 shadow-sm border border-violet-200 space-y-4">
+                <div class="flex flex-wrap justify-between items-center gap-3 border-b pb-3">
+                    <div>
+                        <h2 class="font-bold text-lg text-slate-800">🏷️ 予定バッジ設定 <span class="text-xs font-normal text-violet-700 bg-violet-50 px-2 py-0.5 rounded border border-violet-200">タブ3でD&amp;D・印刷時左端縦書き</span></h2>
+                        <p class="text-xs text-slate-500">ミーティング（MT）など、コースと併用して印刷セルの左1/4に縦書き表示するバッジを管理します。カットオフ日以降も印刷されます。</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button onclick="openBadgeModal(null)" class="px-3 py-1.5 bg-violet-600 hover:bg-violet-700 text-white rounded-lg text-xs font-bold transition">
+                            ＋ バッジを追加
+                        </button>
+                    </div>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse text-sm">
+                        <thead>
+                            <tr class="bg-slate-50 text-slate-600 border-b border-slate-200">
+                                <th class="p-3 font-bold w-24">プレビュー</th>
+                                <th class="p-3 font-bold">バッジ名</th>
+                                <th class="p-3 font-bold w-28">縦書き文字</th>
+                                <th class="p-3 font-bold text-right">操作</th>
+                            </tr>
+                        </thead>
+                        <tbody id="badge-types-table-body"></tbody>
+                    </table>
+                </div>
+            </div>
         </div>
     </main>
 
@@ -992,6 +1024,32 @@
             </div>
 
             <div id="mobile-labor-cards-container" class="space-y-2.5 pb-6"></div>
+        </div>
+    </div>
+
+    <!-- 予定バッジ追加・編集モーダル -->
+    <div id="badge-modal" class="fixed inset-0 bg-slate-900/50 backdrop-blur-xs flex items-center justify-center p-4 z-50 hidden">
+        <div class="bg-white rounded-2xl max-w-md w-full p-6 shadow-xl space-y-4">
+            <h3 id="badge-modal-title" class="font-bold text-lg text-slate-800">🏷️ 予定バッジの追加</h3>
+            <input type="hidden" id="badge-modal-id">
+            <div>
+                <label class="block text-xs font-bold text-slate-600 mb-1">バッジ名（例: ミーティング、面談、会議）</label>
+                <input type="text" id="badge-modal-name" placeholder="例: ミーティング" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-bold focus:ring-2 focus:ring-violet-500 outline-none">
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">縦書き表示文字（2〜3文字推奨）</label>
+                    <input type="text" id="badge-modal-short" maxlength="4" placeholder="例: MT" class="w-full p-2.5 border border-slate-300 rounded-xl text-sm font-black focus:ring-2 focus:ring-violet-500 outline-none">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-slate-600 mb-1">塗りつぶしカラー</label>
+                    <input type="color" id="badge-modal-color" value="#7c3aed" class="w-full h-[42px] p-1 border border-slate-300 rounded-xl cursor-pointer">
+                </div>
+            </div>
+            <div class="flex justify-end gap-2 pt-2">
+                <button onclick="closeBadgeModal()" class="px-4 py-2 border border-slate-300 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-50">キャンセル</button>
+                <button onclick="saveBadgeType()" class="px-4 py-2 bg-violet-600 text-white rounded-xl text-xs font-bold hover:bg-violet-700">保存</button>
+            </div>
         </div>
     </div>
 
@@ -1843,13 +1901,13 @@
     </div>
 
     <!-- Modular Scripts -->
-    <script src="js/state.js?v=20261229i"></script>
-    <script src="js/firebase.js?v=20261229i"></script>
+    <script src="js/state.js?v=20261231b"></script>
+    <script src="js/firebase.js?v=20261231"></script>
     <script src="js/tab1_holiday.js?v=20261220"></script>
     <script src="js/tab2_shift.js?v=20261229e"></script>
-    <script src="js/tab3_assignment.js?v=20261229e"></script>
-    <script src="js/tab4_print.js?v=20261229e"></script>
-    <script src="js/tab4_settings.js?v=20261229i"></script>
+    <script src="js/tab3_assignment.js?v=20261231"></script>
+    <script src="js/tab4_print.js?v=20261231"></script>
+    <script src="js/tab4_settings.js?v=20261231"></script>
     <script src="js/tab5_history.js?v=20261229c"></script>
     <script src="js/tab6_worktime.js?v=20261229j"></script>
     <script src="js/app.js?v=20261229j"></script>
