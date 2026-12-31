@@ -937,8 +937,10 @@ function renderCollapsedCell(memberId, dayInfo) {
 
     const shift = state.shiftTypes.find(s => s.id === shiftId || s.name === shiftId || s.shortName === shiftId);
     const color = state.colorTypes.find(c => c.id === cell.colorId);
+    const hasBadgeEarly = !!(ca && ca.badgeId && typeof getBadgeTypeById === 'function' && getBadgeTypeById(ca.badgeId));
+    const isLockedEarly = isAnyCourseLocked(ca);
 
-    if (!shift && !color && !cell.shiftId && !courseText && !courseBadgeHtml) {
+    if (!shift && !color && !cell.shiftId && !courseText && !courseBadgeHtml && !hasBadgeEarly && !isLockedEarly) {
         return `
             <div class="w-full flex items-center justify-center p-1 cursor-pointer hover:bg-slate-50 transition rounded select-none min-h-[46px]"
                  onclick="onAssignmentDateChange('${dayInfo.dateStr}')"

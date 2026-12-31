@@ -215,44 +215,57 @@ table:not(.print-roster-table) thead th {
     .print-trainee-marker {
         background-color: #1e3a8a !important;
         color: #ffffff !important;
-        padding: 0.5px 2.5px !important;
-        border-radius: 1.5px !important;
-        display: inline-block !important;
-        line-height: 1.15 !important;
+        padding: 0 1px !important;
+        margin: 0 !important;
+        border-radius: 1px !important;
+        display: inline !important;
+        line-height: 1 !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
-    .print-cell-has-badge {
-        position: relative !important;
-        padding-left: 26% !important;
+    .print-course-long .print-trainee-marker,
+    .print-badge-stack-course .print-trainee-marker {
+        padding: 0 0.5px !important;
     }
-    .print-left-badge-strip {
-        position: absolute !important;
-        left: 0 !important;
-        top: 0 !important;
-        bottom: 0 !important;
-        width: 25% !important;
-        min-width: 8px !important;
+    .print-cell-has-badge {
+        padding: 0 !important;
+        vertical-align: middle !important;
+    }
+    .print-badge-cell-stack {
+        display: flex !important;
+        flex-direction: column !important;
+        justify-content: center !important;
+        align-items: stretch !important;
+        width: 100% !important;
+        height: 100% !important;
+        line-height: 1 !important;
+    }
+    .print-badge-stack-course {
+        flex: 1 1 auto !important;
         display: flex !important;
         align-items: center !important;
         justify-content: center !important;
-        writing-mode: vertical-rl !important;
-        text-orientation: upright !important;
+        width: 100% !important;
+        padding: 0 1px !important;
+        line-height: 1.05 !important;
+        overflow: hidden !important;
+    }
+    .print-badge-stack-course .print-course-badge {
+        font-size: 9px !important;
+        line-height: 1.05 !important;
+    }
+    .print-badge-stack-bar {
+        flex: 0 0 auto !important;
+        width: 100% !important;
+        text-align: center !important;
         font-size: 6px !important;
         font-weight: 900 !important;
-        line-height: 1 !important;
-        letter-spacing: -0.05em !important;
+        line-height: 1.15 !important;
+        padding: 0.5px 1px !important;
+        white-space: nowrap !important;
         overflow: hidden !important;
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
-    }
-    .print-left-badge-strip.print-left-badge-compact {
-        font-size: 5px !important;
-    }
-    .print-cell-main-with-badge {
-        display: inline-block !important;
-        width: 100% !important;
-        text-align: center !important;
     }
 
     /* タブ5印刷時の切り替え */
@@ -489,37 +502,46 @@ table:not(.print-roster-table) thead th {
     }
 }
 
-/* タブ4 画面表示用：左1/4縦書き予定バッジ（MT等） */
+/* タブ4 画面表示用：上下2段の予定バッジ（上：コース / 下：バッジ帯） */
 .print-cell-has-badge {
-    position: relative;
-    padding-left: 26% !important;
+    padding: 0 !important;
+    vertical-align: middle;
 }
-.print-left-badge-strip {
-    position: absolute;
-    left: 0;
-    top: 0;
-    bottom: 0;
-    width: 25%;
-    min-width: 9px;
+.print-badge-cell-stack {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: stretch;
+    width: 100%;
+    height: 100%;
+    min-height: 22px;
+    line-height: 1;
+}
+.print-badge-stack-course {
+    flex: 1 1 auto;
     display: flex;
     align-items: center;
     justify-content: center;
-    writing-mode: vertical-rl;
-    text-orientation: upright;
-    font-size: 7px;
-    font-weight: 900;
-    line-height: 1;
-    letter-spacing: -0.05em;
+    width: 100%;
+    padding: 1px 2px 0 2px;
+    line-height: 1.05;
     overflow: hidden;
-    user-select: none;
 }
-.print-left-badge-strip.print-left-badge-compact {
-    font-size: 5.5px;
+.print-badge-stack-course .print-course-badge {
+    font-size: 10.5px !important;
+    line-height: 1.05;
 }
-.print-cell-main-with-badge {
-    display: inline-block;
+.print-badge-stack-bar {
+    flex: 0 0 auto;
     width: 100%;
     text-align: center;
+    font-size: 7.5px;
+    font-weight: 900;
+    line-height: 1.2;
+    padding: 0.5px 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    user-select: none;
 }
 
 

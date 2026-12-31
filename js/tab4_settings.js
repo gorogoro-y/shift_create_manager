@@ -356,7 +356,7 @@ function renderMode4() {
                 return `
                     <tr class="border-b border-slate-200 hover:bg-slate-50">
                         <td class="p-3">
-                            <span class="inline-flex items-center justify-center w-6 h-8 rounded font-black text-[9px] leading-none shadow-2xs" style="background-color:${bt.color}; color:${txtColor}; writing-mode:vertical-rl; text-orientation:upright;">
+                            <span class="inline-flex items-center justify-center px-2.5 py-0.5 rounded font-black text-[11px] leading-tight shadow-2xs" style="background-color:${bt.color}; color:${txtColor};">
                                 ${bt.shortName || bt.name}
                             </span>
                         </td>

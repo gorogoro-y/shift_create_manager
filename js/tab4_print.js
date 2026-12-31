@@ -347,7 +347,7 @@ function renderPrintTab() {
                 const secondHtml = isSecondTrainee ? `<span class="print-trainee-marker font-black">${secondDisplay}</span>` : `<span>${secondDisplay}</span>`;
                 const slashColor = (customColor === '#ffffff') ? 'text-white/70' : 'text-slate-400';
 
-                return `<span class="font-black ${defaultColorClass} print-course-long inline-block w-full text-center overflow-hidden whitespace-nowrap select-none print-course-badge" style="${colorStyle}">${firstHtml}<span class="${slashColor} font-bold px-0.5">/</span>${secondHtml}</span>`;
+                return `<span class="font-black ${defaultColorClass} print-course-long inline-block w-full text-center overflow-hidden whitespace-nowrap select-none print-course-badge" style="${colorStyle}">${firstHtml}<span class="${slashColor} font-bold">/</span>${secondHtml}</span>`;
             }
         };
 
@@ -459,11 +459,13 @@ function renderPrintTab() {
             if (badgeObj) {
                 const bTxtColor = getContrastTextColor(badgeObj.color);
                 const bLabel = badgeObj.shortName || badgeObj.name || '';
-                const bLenCls = bLabel.length >= 3 ? 'print-left-badge-compact' : '';
+                const hasCourseContent = String(cellContent || '').replace(/<[^>]*>/g, '').trim().length > 0;
                 rowHtml += `
-                    <td class="p-0.5 border border-slate-700 text-center align-middle overflow-hidden print-cell print-cell-has-badge ${lastClass}" style="${cellStyle} ${rightBorderCss}">
-                        <span class="print-left-badge-strip ${bLenCls}" style="background-color: ${badgeObj.color} !important; color: ${bTxtColor} !important;" title="${badgeObj.name}">${bLabel}</span>
-                        <span class="print-cell-main-with-badge">${cellContent}</span>
+                    <td class="p-0 border border-slate-700 text-center align-middle overflow-hidden print-cell print-cell-has-badge ${lastClass}" style="${cellStyle} ${rightBorderCss}">
+                        <div class="print-badge-cell-stack">
+                            <div class="print-badge-stack-bar" style="background-color: ${badgeObj.color} !important; color: ${bTxtColor} !important;" title="${badgeObj.name}">${bLabel}</div>
+                            ${hasCourseContent ? `<div class="print-badge-stack-course">${cellContent}</div>` : ''}
+                        </div>
                     </td>
                 `;
             } else {
